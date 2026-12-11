@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Attendance Tracker</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Attendance Tracker</h1>
+      <p>Credit-based (Mon–Fri) calculator powered by C</p>
+    </header>
+
+    <section class="summary-bar" id="overallSummary">
+      <span>Overall Attendance: <strong id="overallPct">0.00%</strong></span>
+      <span>Total Classes: <strong id="overallCount">0 / 0</strong></span>
+    </section>
+
+    <form id="subjectForm" class="card">
+      <h2>Add / Calculate Subject</h2>
+      <div class="grid">
+        <label>
+          Subject Name
+          <input type="text" id="name" placeholder="e.g. Data Structures" required />
+        </label>
+        <label>
+          Credits (Classes/Week, Mon–Fri)
+          <input type="number" id="credits" min="1" max="15" value="4" required />
+        </label>
+        <label>
+          Classes Attended
+          <input type="number" id="attended" min="0" value="18" required />
+        </label>
+        <label>
+          Total Classes Held
+          <input type="number" id="held" min="0" value="25" required />
+        </label>
+        <label>
+          Remaining Weeks in Semester
+          <input type="number" id="remaining_weeks" min="0" value="6" required />
+        </label>
+        <label>
+          Minimum Target (%)
+          <input type="number" id="target_pct" min="1" max="100" step="0.5" value="75" required />
+        </label>
+      </div>
+      <button type="submit">Calculate & Save Subject</button>
+    </form>
+
+    <section id="subjectsList" class="subjects-list"></section>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
