@@ -1,10 +1,121 @@
-const form = document.getElementById("subjectForm");
-const listEl = document.getElementById("subjectsList");
-const overallPctEl = document.getElementById("overallPct");
-const overallCountEl = document.getElementById("overallCount");
-const formErrorEl = document.getElementById("formError");
+// UniTrack Client Application — Home, Attendance, CGPA & Target Planner
 
-let subjects = JSON.parse(localStorage.getItem("subjects") || "[]");
+const GRADE_POINTS = {
+  "A+": 10,
+  A: 9,
+  B: 8,
+  C: 7,
+  D: 6,
+  E: 5,
+  F: 0,
+};
+
+const MUJ_COMMON_BREAKS = [
+  { label: "Winter Break", start: "2026-12-03", end: "2027-01-03" },
+  { label: "Summer Break", start: "2027-05-06", end: "2027-07-21" },
+];
+
+const DEFAULT_MUJ_CALENDAR_PRESETS = {
+  "odd-higher": {
+    id: "odd-higher",
+    label: "MUJ Academic Calendar 2026–27 · Odd Sem (Higher Semesters)",
+    startDate: "2026-07-22",
+    endDate: "2026-11-13",
+    holidays: [
+      { date: "2026-08-15", reason: "Independence Day" },
+      { date: "2026-08-28", reason: "Raksha Bandhan" },
+      { date: "2026-09-04", reason: "Janmashtami" },
+      { date: "2026-10-02", reason: "Gandhi Jayanti" },
+      { date: "2026-10-20", reason: "Dussehra" },
+      { date: "2026-11-08", reason: "Diwali" },
+      { date: "2026-11-09", reason: "Govardhan Puja" },
+      { date: "2026-11-11", reason: "Bhai Dooj" },
+    ],
+    breaks: MUJ_COMMON_BREAKS,
+  },
+  "odd-first": {
+    id: "odd-first",
+    label: "MUJ Academic Calendar 2026–27 · Odd Sem (1st Semester)",
+    startDate: "2026-07-27",
+    endDate: "2026-11-13",
+    holidays: [
+      { date: "2026-08-15", reason: "Independence Day" },
+      { date: "2026-08-28", reason: "Raksha Bandhan" },
+      { date: "2026-09-04", reason: "Janmashtami" },
+      { date: "2026-10-02", reason: "Gandhi Jayanti" },
+      { date: "2026-10-20", reason: "Dussehra" },
+      { date: "2026-11-08", reason: "Diwali" },
+      { date: "2026-11-09", reason: "Govardhan Puja" },
+      { date: "2026-11-11", reason: "Bhai Dooj" },
+    ],
+    breaks: MUJ_COMMON_BREAKS,
+  },
+  even: {
+    id: "even",
+    label: "MUJ Academic Calendar 2026–27 · Even Semester",
+    startDate: "2027-01-04",
+    endDate: "2027-04-20",
+    holidays: [
+      { date: "2027-01-14", reason: "Makar Sankranti" },
+      { date: "2027-01-26", reason: "Republic Day" },
+      { date: "2027-03-22", reason: "Holi" },
+    ],
+    breaks: MUJ_COMMON_BREAKS,
+  },
+};
+
+function getRecommendedMujPresetId(now = new Date()) {
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const dk = `${yyyy}-${mm}-${dd}`;
+  if (dk >= "2026-12-03" && dk <= "2027-06-30") {
+    return "even";
+  }
+  return "odd-higher";
+}
+
+function createDefaultCalendarState(presetId = getRecommendedMujPresetId()) {
+  const preset = DEFAULT_MUJ_CALENDAR_PRESETS[presetId] || DEFAULT_MUJ_CALENDAR_PRESETS["odd-higher"];
+  return {
+    active: true,
+    isDefault: true,
+    presetId: preset.id,
+    fileName: preset.label,
+    startDate: preset.startDate,
+    endDate: preset.endDate,
+    includeToday: new Date().getHours() >= 17,
+    holidays: preset.holidays.map((h) => ({ ...h })),
+    breaks: preset.breaks.map((b) => ({ ...b })),
+  };
+}
+
+// State
+let subjects = safeLoad("subjects", []);
+let editingAttendanceIndex = null;
+let editingCourseIndex = null;
+let calendarState = safeLoad("unitrack_calendar_v2", null) || createDefaultCalendarState();
+if (!Array.isArray(calendarState.breaks)) {
+  calendarState.breaks = calendarState.isDefault ? MUJ_COMMON_BREAKS.map((b) => ({ ...b })) : [];
+}
+let cgpaState = safeLoad("unitrack_cgpa_v2", {
+  courses: [],
+  sgpaCalculated: false,
+  wantCgpa: null,
+  olderSems: [""],
+  cgpaCalculated: false,
+  finalCgpa: null,
+});
+let plannerState = safeLoad("unitrack_planner", null);
+
+function safeLoad(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 function round2(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -19,15 +130,779 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
-function showError(msg) {
-  if (!formErrorEl) return;
+function showInlineError(el, msg) {
+  if (!el) return;
   if (msg) {
-    formErrorEl.textContent = msg;
-    formErrorEl.hidden = false;
+    el.textContent = msg;
+    el.hidden = false;
   } else {
-    formErrorEl.textContent = "";
-    formErrorEl.hidden = true;
+    el.textContent = "";
+    el.hidden = true;
   }
+}
+
+// ==========================================
+// NAVIGATION & ROUTING
+// ==========================================
+const views = {
+  home: document.getElementById("view-home"),
+  attendance: document.getElementById("view-attendance"),
+  cgpa: document.getElementById("view-cgpa"),
+  planner: document.getElementById("view-planner"),
+};
+
+function navigateTo(viewName) {
+  const target = views[viewName] ? viewName : "home";
+  Object.entries(views).forEach(([key, section]) => {
+    const isActive = key === target;
+    section.hidden = !isActive;
+    section.classList.toggle("active", isActive);
+  });
+
+  document.querySelectorAll(".nav-link[data-nav]").forEach((link) => {
+    link.classList.toggle("active", link.dataset.nav === target);
+  });
+
+  if (window.location.hash !== `#${target}`) {
+    history.replaceState(null, "", `#${target}`);
+  }
+  window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+document.addEventListener("click", (e) => {
+  const navEl = e.target.closest("[data-nav]");
+  if (navEl) {
+    e.preventDefault();
+    navigateTo(navEl.dataset.nav);
+    return;
+  }
+
+  const goEl = e.target.closest("[data-go]");
+  if (goEl) {
+    e.preventDefault();
+    navigateTo(goEl.dataset.go);
+  }
+});
+
+window.addEventListener("hashchange", () => {
+  const hash = window.location.hash.replace("#", "");
+  navigateTo(hash || "home");
+});
+
+// ==========================================
+// ATTENDANCE CALCULATOR
+// ==========================================
+const subjectForm = document.getElementById("subjectForm");
+const subjectsListEl = document.getElementById("subjectsList");
+const overallPctEl = document.getElementById("overallPct");
+const overallCountEl = document.getElementById("overallCount");
+const formErrorEl = document.getElementById("formError");
+const loadSampleBtn = document.getElementById("loadSampleBtn");
+const attendanceClockEl = document.getElementById("attendanceClock");
+
+function getAccessDateTime(now = new Date()) {
+  const dayOfWeek = now.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  const dateKey = `${yyyy}-${mm}-${dd}`;
+  const weekdayName = now.toLocaleDateString(undefined, { weekday: "short" });
+  const formattedDate = now.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  const formattedTime = now.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
+  return {
+    now,
+    iso: now.toISOString(),
+    dateKey,
+    dayOfWeek,
+    weekdayName,
+    isWeekday: dayOfWeek >= 1 && dayOfWeek <= 5,
+    formattedDate,
+    formattedTime,
+    formattedFull: `${formattedDate} · ${formattedTime}`,
+  };
+}
+
+function updateAttendanceClock() {
+  if (!attendanceClockEl) return;
+  const info = getAccessDateTime();
+  attendanceClockEl.textContent = info.formattedFull;
+}
+
+// ==========================================
+// ACADEMIC CALENDAR ANALYZER & TEACHING DAYS
+// ==========================================
+const calendarFileInput = document.getElementById("calendarFileInput");
+const togglePasteCalBtn = document.getElementById("togglePasteCalBtn");
+const manualCalBtn = document.getElementById("manualCalBtn");
+const resetDefaultCalBtn = document.getElementById("resetDefaultCalBtn");
+const clearCalendarBtn = document.getElementById("clearCalendarBtn");
+const pasteCalendarBox = document.getElementById("pasteCalendarBox");
+const calendarTextInput = document.getElementById("calendarTextInput");
+const analyzeTextCalBtn = document.getElementById("analyzeTextCalBtn");
+const calendarStatusEl = document.getElementById("calendarStatus");
+const calendarErrorEl = document.getElementById("calendarError");
+const calendarSummaryBox = document.getElementById("calendarSummaryBox");
+const calPresetWrap = document.getElementById("calPresetWrap");
+const calPresetSelect = document.getElementById("calPresetSelect");
+const calBreakNoticeEl = document.getElementById("calBreakNotice");
+const calStartDateInput = document.getElementById("calStartDate");
+const calEndDateInput = document.getElementById("calEndDate");
+const calIncludeTodayInput = document.getElementById("calIncludeToday");
+const calDaysDoneEl = document.getElementById("calDaysDone");
+const calDaysLeftEl = document.getElementById("calDaysLeft");
+const calDaysTotalEl = document.getElementById("calDaysTotal");
+const calHolidaysCountEl = document.getElementById("calHolidaysCount");
+const newHolidayDateInput = document.getElementById("newHolidayDate");
+const newHolidayReasonInput = document.getElementById("newHolidayReason");
+const addHolidayBtn = document.getElementById("addHolidayBtn");
+const holidaysListEl = document.getElementById("holidaysList");
+const manualTimingFields = document.getElementById("manualTimingFields");
+const heldInputEl = document.getElementById("held");
+const remainingWeeksInputEl = document.getElementById("remaining_weeks");
+const creditsInputEl = document.getElementById("credits");
+const attendedInputEl = document.getElementById("attended");
+const calSubjectPreview = document.getElementById("calSubjectPreview");
+const calSubjectPreviewText = document.getElementById("calSubjectPreviewText");
+
+const MONTHS_MAP = {
+  jan: 1, january: 1,
+  feb: 2, february: 2,
+  mar: 3, march: 3,
+  apr: 4, april: 4,
+  may: 5,
+  jun: 6, june: 6,
+  jul: 7, july: 7,
+  aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10,
+  nov: 11, november: 11,
+  dec: 12, december: 12,
+};
+
+function toDateKeyUTC(ms) {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function parseDateKeyUTC(dateKey) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ""));
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const ms = Date.UTC(y, m - 1, d);
+  const verify = new Date(ms);
+  if (verify.getUTCFullYear() !== y || verify.getUTCMonth() !== m - 1 || verify.getUTCDate() !== d) {
+    return null;
+  }
+  return ms;
+}
+
+function addDaysToKey(dateKey, delta) {
+  const ms = parseDateKeyUTC(dateKey);
+  if (ms === null) return null;
+  return toDateKeyUTC(ms + delta * 86400000);
+}
+
+function makeValidDateKey(y, m, d) {
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const ms = Date.UTC(y, m - 1, d);
+  const dt = new Date(ms);
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return toDateKeyUTC(ms);
+}
+
+function expandDateRange(startKey, endKey, maxDays = 35) {
+  const startMs = parseDateKeyUTC(startKey);
+  const endMs = parseDateKeyUTC(endKey);
+  if (startMs === null || endMs === null || endMs < startMs) return [];
+  const diffDays = Math.round((endMs - startMs) / 86400000);
+  if (diffDays > maxDays) return [];
+  const out = [];
+  for (let i = 0; i <= diffDays; i += 1) {
+    out.push(toDateKeyUTC(startMs + i * 86400000));
+  }
+  return out;
+}
+
+function extractDatesFromLine(line, defaultYear) {
+  const found = [];
+  let cleaned = line;
+
+  // 1. Compact month range like "12-16 Oct 2026" or "12 - 16 Oct"
+  const compactDayRange = /\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:-|–|to)\s*(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)(?:\s*,?\s*(\d{4}))?/gi;
+  cleaned = cleaned.replace(compactDayRange, (full, d1, d2, monStr, yrStr) => {
+    const mon = MONTHS_MAP[monStr.toLowerCase()];
+    if (!mon) return full;
+    const yr = yrStr ? Number(yrStr) : defaultYear;
+    const k1 = makeValidDateKey(yr, mon, Number(d1));
+    const k2 = makeValidDateKey(yr, mon, Number(d2));
+    if (k1 && k2) {
+      found.push(k1, k2);
+      return " ";
+    }
+    return full;
+  });
+
+  // 2. "Oct 12 - 16, 2026"
+  const compactMonthFirstRange = /\b([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?\s*(?:-|–|to)\s*(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?/gi;
+  cleaned = cleaned.replace(compactMonthFirstRange, (full, monStr, d1, d2, yrStr) => {
+    const mon = MONTHS_MAP[monStr.toLowerCase()];
+    if (!mon) return full;
+    const yr = yrStr ? Number(yrStr) : defaultYear;
+    const k1 = makeValidDateKey(yr, mon, Number(d1));
+    const k2 = makeValidDateKey(yr, mon, Number(d2));
+    if (k1 && k2) {
+      found.push(k1, k2);
+      return " ";
+    }
+    return full;
+  });
+
+  // 3. ISO YYYY-MM-DD
+  const isoRegex = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g;
+  cleaned = cleaned.replace(isoRegex, (full, yrStr, mStr, dStr) => {
+    const k = makeValidDateKey(Number(yrStr), Number(mStr), Number(dStr));
+    if (k) {
+      found.push(k);
+      return " ";
+    }
+    return full;
+  });
+
+  // 4. DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+  const numericRegex = /\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\b/g;
+  cleaned = cleaned.replace(numericRegex, (full, p1, p2, p3) => {
+    const a = Number(p1);
+    const b = Number(p2);
+    let yr = Number(p3);
+    if (yr < 100) yr += 2000;
+    let day = a;
+    let mon = b;
+    if (b > 12 && a <= 12) {
+      mon = a;
+      day = b;
+    }
+    const k = makeValidDateKey(yr, mon, day);
+    if (k) {
+      found.push(k);
+      return " ";
+    }
+    return full;
+  });
+
+  // 5. "14 Aug 2026", "14th August, 2026", "14-Aug-2026", "14 Aug"
+  const dayMonthRegex = /\b(\d{1,2})(?:st|nd|rd|th)?[\s\-]+([A-Za-z]+)(?:[\s,\-]+(\d{4}))?/gi;
+  cleaned = cleaned.replace(dayMonthRegex, (full, dStr, monStr, yrStr) => {
+    const mon = MONTHS_MAP[monStr.toLowerCase()];
+    if (!mon) return full;
+    const yr = yrStr ? Number(yrStr) : defaultYear;
+    const k = makeValidDateKey(yr, mon, Number(dStr));
+    if (k) {
+      found.push(k);
+      return " ";
+    }
+    return full;
+  });
+
+  // 6. "August 14, 2026", "Aug 14"
+  const monthDayRegex = /\b([A-Za-z]+)[\s\-]+(\d{1,2})(?:st|nd|rd|th)?(?:[\s,\-]+(\d{4}))?/gi;
+  cleaned.replace(monthDayRegex, (full, monStr, dStr, yrStr) => {
+    const mon = MONTHS_MAP[monStr.toLowerCase()];
+    if (!mon) return full;
+    const yr = yrStr ? Number(yrStr) : defaultYear;
+    const k = makeValidDateKey(yr, mon, Number(dStr));
+    if (k) {
+      found.push(k);
+    }
+    return full;
+  });
+
+  return Array.from(new Set(found)).sort();
+}
+
+function cleanEventReason(line) {
+  let reason = line
+    .replace(/\b\d{1,2}(?:st|nd|rd|th)?\s*(?:-|–|to)\s*\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)(?:\s*,?\s*\d{4})?/gi, " ")
+    .replace(/\b(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\s+\d{1,2}(?:st|nd|rd|th)?\s*(?:-|–|to)\s*\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s*\d{4})?/gi, " ")
+    .replace(/\b\d{4}-\d{1,2}-\d{1,2}\b/g, " ")
+    .replace(/\b\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}\b/g, " ")
+    .replace(/\b\d{1,2}(?:st|nd|rd|th)?[\s\-]+(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)(?:[\s,\-]+\d{4})?/gi, " ")
+    .replace(/\b(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)[\s\-]+\d{1,2}(?:st|nd|rd|th)?(?:[\s,\-]+\d{4})?/gi, " ")
+    .replace(/\b(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi, " ")
+    .replace(/^(?:[\s:\-–|,.;]+|\b(?:to|from|till)\b\s*)+|[\s:\-–|,.;]+$/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (!reason) reason = "University Holiday / Break";
+  return reason.slice(0, 60);
+}
+
+function getBreakMeta(line) {
+  if (/winter/i.test(line)) return { key: "winter", label: "Winter Break" };
+  if (/summer/i.test(line)) return { key: "summer", label: "Summer Break" };
+  if (/mid[\s\-]*sem|midterm/i.test(line)) return { key: "midsem", label: "Mid-Sem Break" };
+  if (/diwali|deepavali/i.test(line)) return { key: "diwali", label: "Diwali Break" };
+  if (/autumn/i.test(line)) return { key: "autumn", label: "Autumn Break" };
+  if (/spring/i.test(line)) return { key: "spring", label: "Spring Break" };
+  if (/puja/i.test(line)) return { key: "puja", label: "Puja Break" };
+  return { key: "break", label: "Semester Break" };
+}
+
+function parseCalendarText(rawText) {
+  const yearMatches = rawText.match(/\b(20\d{2})\b/g);
+  const currentYear = new Date().getFullYear();
+  const baseYear = yearMatches && yearMatches.length > 0 ? Number(yearMatches[0]) : currentYear;
+
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+
+  const startCandidates = [];
+  const endCandidates = [];
+  let examStartFallback = "";
+  const holidayMap = new Map();
+  const allDates = [];
+  const breakStarts = new Map();
+  const breakEnds = new Map();
+  const breaks = [];
+
+  const startRx = /\b(commencement\s+of\s+(?:the\s+)?(?:classes|even\s+sem(?:ester)?|odd\s+sem(?:ester)?|semester|1st\s+sem(?:ester)?|higher\s+sem(?:ester)?)|classes?\s*(?:commence|begin|start)|instruction\s*(?:begins?|starts?)|teaching\s*(?:begins?|starts?)|first\s+day\s+of\s+class|reopening|academic\s+session\s*(?:begins?|starts?))\b/i;
+  const endRx = /\b(last\s*(?:working|teaching|instruction|instructional)\s*day|last\s+day\s+of\s+class|classes?\s*end|teaching\s*ends?|end\s+of\s+class|instruction\s*ends?)\b/i;
+  const examStartRx = /\b((?:commencement|start)\s+of\s+ete|end[\s\-]*(?:sem|semester|term)\s*exam|final\s*exam|university\s*exam|ese\s*begins?)\b/i;
+  const breakStartRx = /(?:start\s+of|commencement\s+of|beginning\s+of)\s+(?:[\w-]+\s+){0,3}(?:break|vacation|recess)|\b(?:winter|summer|autumn|spring|mid[\s\-]*sem(?:ester)?|diwali|puja|semester)?\s*(?:break|vacation|recess)\s+(?:begins?|starts?|commences?)/i;
+  const breakEndRx = /(?:end\s+of|conclusion\s+of|close\s+of)\s+(?:[\w-]+\s+){0,3}(?:break|vacation|recess)|\b(?:winter|summer|autumn|spring|mid[\s\-]*sem(?:ester)?|diwali|puja|semester)?\s*(?:break|vacation|recess)\s+(?:ends?|concludes?|over)/i;
+
+  // Festival names alone mark holidays even when the word "holiday" is absent
+  const holidayRx = /\b(holiday|holidays|vacation|recess|closed|no\s*class|mid[\s\-]*sem(?:ester)?|midterm|preparatory|study\s*leave|convocation|(?:winter|summer|autumn|spring|mid[\s\-]*sem(?:ester)?|diwali|puja|semester)\s*break|diwali|deepavali|dhanteras|govardhan\s*puja|bhai\s*dooj|bhaidooj|bhaiya\s*dooj|holi|dhulandi|holika\s*dahan|rangpanchami|dussehra|dasara|vijayadashami|navratri|durga\s*puja|maha\s*navami|maha\s*ashtami|janmashtami|raksha\s*bandhan|rakhi|ganesh\s*chaturthi|vinayaka\s*chaturthi|makar\s*sankranti|sankranti|pongal|lohri|uttarayan|bihu|onam|vishu|ugadi|gudi\s*padwa|baisakhi|vaisakhi|chhath|basant\s*panchami|vasant\s*panchami|ram\s*navami|rama\s*navami|hanuman\s*jayanti|maha\s*shivaratri|shivaratri|mahavir\s*jayanti|buddha\s*purnima|guru\s*nanak|guru\s*purnima|valmiki\s*jayanti|ambedkar\s*jayanti|parshuram\s*jayanti|eid|id[\s\-]*ul|id[\s\-]*e[\s\-]*milad|milad[\s\-]*un[\s\-]*nabi|bakrid|bakra\s*eid|muharram|ashura|ramzan|christmas|xmas|good\s*friday|easter|republic\s*day|independence\s*day|gandhi\s*jayanti)\b/i;
+
+  lines.forEach((line) => {
+    const dates = extractDatesFromLine(line, baseYear);
+    if (dates.length === 0) return;
+    allDates.push(...dates);
+
+    const isBreakStart = breakStartRx.test(line);
+    const isBreakEnd = breakEndRx.test(line);
+    const hasStart = !isBreakStart && startRx.test(line);
+    const hasEnd = !isBreakEnd && endRx.test(line);
+    const hasExam = examStartRx.test(line);
+    const hasHoliday = holidayRx.test(line);
+
+    if (isBreakStart || isBreakEnd) {
+      const meta = getBreakMeta(line);
+      if (isBreakStart && isBreakEnd && dates.length >= 2) {
+        breaks.push({ label: meta.label, start: dates[0], end: dates[dates.length - 1] });
+      } else if (isBreakStart) {
+        breakStarts.set(meta.key, { label: meta.label, date: dates[0] });
+      } else if (isBreakEnd) {
+        breakEnds.set(meta.key, { label: meta.label, date: dates[dates.length - 1] });
+      }
+      return;
+    }
+
+    if (hasStart) {
+      startCandidates.push(dates[0]);
+      if (dates.length >= 2 && /semester|term|session/i.test(line)) {
+        const span = expandDateRange(dates[0], dates[dates.length - 1], 220);
+        if (span.length > 35) {
+          endCandidates.push(dates[dates.length - 1]);
+        }
+      }
+    }
+
+    if (hasEnd) {
+      endCandidates.push(dates[dates.length - 1]);
+    } else if (hasExam && !examStartFallback) {
+      const prev = addDaysToKey(dates[0], -1);
+      if (prev) examStartFallback = prev;
+    }
+
+    if (hasHoliday && !hasStart && !hasEnd && !hasExam) {
+      const reason = cleanEventReason(line);
+      if (dates.length >= 2 && /(?:-|–|to|through|till|from)/i.test(line)) {
+        const range = expandDateRange(dates[0], dates[dates.length - 1], 90);
+        if (range.length > 0) {
+          range.forEach((dk) => holidayMap.set(dk, reason));
+          return;
+        }
+      }
+      dates.forEach((dk) => holidayMap.set(dk, reason));
+    }
+  });
+
+  // Pair break starts and break ends (e.g. Start of Winter Break .. End of Winter Break)
+  breakStarts.forEach((startObj, key) => {
+    const endObj = breakEnds.get(key);
+    if (endObj && endObj.date >= startObj.date) {
+      breaks.push({ label: startObj.label, start: startObj.date, end: endObj.date });
+      const range = expandDateRange(startObj.date, endObj.date, 90);
+      range.forEach((dk) => holidayMap.set(dk, startObj.label));
+    } else {
+      const openEnd = addDaysToKey(startObj.date, 60) || startObj.date;
+      breaks.push({ label: startObj.label, start: startObj.date, end: openEnd });
+      holidayMap.set(startObj.date, startObj.label);
+    }
+  });
+
+  breakEnds.forEach((endObj, key) => {
+    if (!breakStarts.has(key)) {
+      holidayMap.set(endObj.date, `${endObj.label} (End)`);
+    }
+  });
+
+  let startDate = "";
+  let endDate = "";
+  const sortedStarts = Array.from(new Set(startCandidates)).sort();
+  const sortedEnds = Array.from(new Set(endCandidates)).sort();
+
+  // If the text covers multiple semesters (e.g. Odd & Even in one academic year), pick the active/closest window
+  const windows = [];
+  sortedStarts.forEach((s) => {
+    const matchingEnd = sortedEnds.find((e) => {
+      const span = expandDateRange(s, e, 210);
+      return span.length >= 35;
+    });
+    if (matchingEnd) {
+      windows.push({ start: s, end: matchingEnd });
+    }
+  });
+
+  if (windows.length > 1) {
+    const todayKey = getAccessDateTime().dateKey;
+    const activeWin =
+      windows.find((w) => todayKey >= w.start && todayKey <= w.end) ||
+      windows.find((w) => w.start > todayKey) ||
+      windows[windows.length - 1];
+    startDate = activeWin.start;
+    endDate = activeWin.end;
+  } else if (windows.length === 1) {
+    startDate = windows[0].start;
+    endDate = windows[0].end;
+  } else {
+    if (sortedStarts.length > 0) startDate = sortedStarts[0];
+    if (sortedEnds.length > 0) endDate = sortedEnds[sortedEnds.length - 1];
+  }
+
+  if (!endDate && examStartFallback) {
+    endDate = examStartFallback;
+  }
+
+  allDates.sort();
+  if (!startDate && allDates.length >= 1) startDate = allDates[0];
+  if (!endDate && allDates.length >= 2) endDate = allDates[allDates.length - 1];
+
+  if (!startDate || !endDate) {
+    throw new Error("Could not detect semester start and end dates. Try Paste Text or Set Dates manually.");
+  }
+
+  if (endDate < startDate) {
+    const tmp = startDate;
+    startDate = endDate;
+    endDate = tmp;
+  }
+
+  // Expand any open-ended break (e.g. Summer Break starting before endDate) inside [startDate, endDate]
+  breaks.forEach((b) => {
+    if (b.start <= endDate && b.end >= startDate) {
+      const clippedStart = b.start < startDate ? startDate : b.start;
+      const clippedEnd = b.end > endDate ? endDate : b.end;
+      expandDateRange(clippedStart, clippedEnd, 90).forEach((dk) => {
+        if (!holidayMap.has(dk)) holidayMap.set(dk, b.label);
+      });
+    }
+  });
+
+  const holidays = Array.from(holidayMap.entries())
+    .filter(([dk]) => dk >= startDate && dk <= endDate)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, reason]) => ({ date, reason }));
+
+  return { startDate, endDate, holidays, breaks };
+}
+
+function parseIcsText(icsRaw) {
+  const unfolded = icsRaw.replace(/\r?\n[ \t]/g, "");
+  const lines = unfolded.split(/\r?\n/);
+  const syntheticLines = [];
+  let inEvent = false;
+  let dtStart = "";
+  let dtEnd = "";
+  let summary = "";
+
+  const formatIcsDate = (val) => {
+    const m = /^(\d{4})(\d{2})(\d{2})/.exec(val.trim());
+    return m ? `${m[1]}-${m[2]}-${m[3]}` : "";
+  };
+
+  lines.forEach((line) => {
+    if (line.startsWith("BEGIN:VEVENT")) {
+      inEvent = true;
+      dtStart = "";
+      dtEnd = "";
+      summary = "";
+    } else if (line.startsWith("END:VEVENT")) {
+      if (inEvent && dtStart) {
+        let rangeEnd = dtEnd;
+        if (rangeEnd && rangeEnd > dtStart) {
+          rangeEnd = addDaysToKey(rangeEnd, -1) || dtStart;
+        }
+        if (rangeEnd && rangeEnd > dtStart) {
+          syntheticLines.push(`${dtStart} to ${rangeEnd} ${summary}`);
+        } else {
+          syntheticLines.push(`${dtStart} ${summary}`);
+        }
+      }
+      inEvent = false;
+    } else if (inEvent) {
+      if (line.startsWith("DTSTART")) {
+        const val = line.split(":").slice(1).join(":");
+        dtStart = formatIcsDate(val);
+      } else if (line.startsWith("DTEND")) {
+        const val = line.split(":").slice(1).join(":");
+        dtEnd = formatIcsDate(val);
+      } else if (line.startsWith("SUMMARY")) {
+        summary = line.split(":").slice(1).join(":").trim();
+      }
+    }
+  });
+
+  if (syntheticLines.length === 0) {
+    throw new Error("No calendar events found inside the .ics file.");
+  }
+  return parseCalendarText(syntheticLines.join("\n"));
+}
+
+function extractGridCalendarLinesFromItems(rawItems) {
+  const monthNames = new Set([
+    "january", "february", "march", "april", "may", "june",
+    "july", "august", "september", "october", "november", "december",
+  ]);
+
+  const tokens = rawItems
+    .filter((it) => it.str && it.str.trim())
+    .map((it) => ({
+      x: it.transform[4],
+      y: it.transform[5],
+      str: it.str.replace(/\s+/g, " ").trim(),
+    }));
+
+  const monthHeaders = tokens.filter((t) => monthNames.has(t.str.toLowerCase()));
+  if (monthHeaders.length < 4) return [];
+
+  // Deduplicate month headers if needed and sort left-to-right
+  monthHeaders.sort((a, b) => a.x - b.x || b.y - a.y);
+
+  // Detect years in header area (including spaced years like "2 0 2 6")
+  const headerYMin = Math.min(...monthHeaders.map((m) => m.y)) - 15;
+  const headerLine = tokens
+    .filter((t) => t.y >= headerYMin)
+    .sort((a, b) => a.x - b.x)
+    .map((t) => t.str)
+    .join(" ");
+  const compactYears = headerLine.replace(/(\d)\s+(?=\d)/g, "$1").match(/\b20\d{2}\b/g) || [];
+  const baseYear = compactYears.length > 0 ? Number(compactYears[0]) : new Date().getFullYear();
+
+  const syntheticLines = [];
+  let inferredYear = baseYear;
+  let prevMon = 0;
+
+  for (let i = 0; i < monthHeaders.length; i += 1) {
+    const mh = monthHeaders[i];
+    const monNum = MONTHS_MAP[mh.str.toLowerCase()];
+    if (i > 0 && monNum < prevMon) {
+      inferredYear += 1;
+    }
+    prevMon = monNum;
+
+    const xLeft = mh.x - 16;
+    const xRight = i + 1 < monthHeaders.length ? monthHeaders[i + 1].x - 10 : mh.x + 180;
+    const colItems = tokens.filter((t) => t.x >= xLeft && t.x < xRight && t.y < mh.y - 4);
+
+    // Group column items by horizontal row within 6pt
+    const rows = [];
+    colItems.forEach((it) => {
+      let row = rows.find((r) => Math.abs(r.y - it.y) <= 5);
+      if (!row) {
+        row = { y: it.y, items: [] };
+        rows.push(row);
+      }
+      row.items.push(it);
+    });
+    rows.sort((a, b) => b.y - a.y);
+
+    let currentDay = null;
+    rows.forEach((r) => {
+      r.items.sort((a, b) => a.x - b.x);
+      const dayToken = r.items.find((it) => /^\d{1,2}$/.test(it.str) && it.x < mh.x + 18);
+      if (dayToken) {
+        const d = Number(dayToken.str);
+        if (d >= 1 && d <= 31) currentDay = d;
+      }
+      if (!currentDay) return;
+
+      const textParts = r.items
+        .filter((it) => it !== dayToken && !/^(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)$/i.test(it.str))
+        .map((it) => it.str)
+        .join(" ")
+        .trim();
+
+      if (textParts) {
+        const dk = makeValidDateKey(inferredYear, monNum, currentDay);
+        if (dk) syntheticLines.push(`${dk} ${textParts}`);
+      }
+    });
+  }
+
+  return syntheticLines;
+}
+
+async function extractTextFromPdf(arrayBuffer) {
+  try {
+    const pdfjsLib = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.min.mjs");
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs";
+
+    const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const pageTexts = [];
+
+    for (let p = 1; p <= doc.numPages; p += 1) {
+      const page = await doc.getPage(p);
+      const content = await page.getTextContent();
+      const gridLines = extractGridCalendarLinesFromItems(content.items);
+      if (gridLines.length >= 10) {
+        pageTexts.push(gridLines.join("\n"));
+        continue;
+      }
+
+      const rows = [];
+
+      content.items.forEach((item) => {
+        if (!item.str || !item.str.trim()) return;
+        const y = Math.round(item.transform[5] / 4) * 4;
+        const x = item.transform[4];
+        let row = rows.find((r) => Math.abs(r.y - y) <= 4);
+        if (!row) {
+          row = { y, items: [] };
+          rows.push(row);
+        }
+        row.items.push({ x, str: item.str });
+      });
+
+      rows.sort((a, b) => b.y - a.y);
+      const lines = rows.map((r) =>
+        r.items
+          .sort((a, b) => a.x - b.x)
+          .map((it) => it.str)
+          .join(" ")
+          .replace(/\s+/g, " ")
+          .trim()
+      );
+      pageTexts.push(lines.join("\n"));
+    }
+
+    const combined = pageTexts.join("\n").trim();
+    if (combined.length > 20) return combined;
+  } catch {
+    // Fallback below if external CDN cannot be reached
+  }
+
+  const rawLatin = new TextDecoder("latin1").decode(arrayBuffer);
+  const literalChunks = [];
+  const tjRx = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj/g;
+  let m;
+  while ((m = tjRx.exec(rawLatin)) !== null) {
+    literalChunks.push(m[1].replace(/\\([()\\])/g, "$1"));
+  }
+  const fallbackText = literalChunks.join(" ").trim();
+  if (fallbackText.length > 20) return fallbackText;
+
+  throw new Error("Could not extract readable text from this PDF. Try Paste Text or upload a clear screenshot.");
+}
+
+async function extractTextFromImage(file) {
+  if (!window.Tesseract) {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("Image OCR library could not be loaded offline. Try Paste Text or PDF."));
+      document.head.appendChild(script);
+    });
+  }
+  const result = await window.Tesseract.recognize(file, "eng");
+  const text = result?.data?.text?.trim() || "";
+  if (text.length < 10) {
+    throw new Error("No readable dates found in the image. Try a sharper screenshot or Paste Text.");
+  }
+  return text;
+}
+
+function getCalendarTeachingStats() {
+  if (!calendarState.active || !calendarState.startDate || !calendarState.endDate) {
+    return null;
+  }
+  const startMs = parseDateKeyUTC(calendarState.startDate);
+  const endMs = parseDateKeyUTC(calendarState.endDate);
+  if (startMs === null || endMs === null || endMs < startMs) return null;
+
+  const holidaySet = new Set((calendarState.holidays || []).map((h) => h.date));
+  const breaks = Array.isArray(calendarState.breaks) ? calendarState.breaks : [];
+  const todayKey = getAccessDateTime().dateKey;
+  const includeToday = Boolean(calendarState.includeToday);
+
+  let daysDone = 0;
+  let daysLeft = 0;
+  let holidaysExcluded = 0;
+
+  for (let ms = startMs; ms <= endMs; ms += 86400000) {
+    const dt = new Date(ms);
+    const dow = dt.getUTCDay();
+    if (dow === 0 || dow === 6) continue; // Sat & Sun are non-teaching holidays
+    const dk = toDateKeyUTC(ms);
+    const inBreak = breaks.some((b) => dk >= b.start && dk <= b.end);
+    if (holidaySet.has(dk) || inBreak) {
+      holidaysExcluded += 1;
+      continue;
+    }
+    if (dk < todayKey || (dk === todayKey && includeToday)) {
+      daysDone += 1;
+    } else {
+      daysLeft += 1;
+    }
+  }
+
+  return {
+    daysDone,
+    daysLeft,
+    totalDays: daysDone + daysLeft,
+    holidaysExcluded,
+  };
+}
+
+function getClassesFromCalendar(credits, calStats) {
+  const c = Math.max(1, parseInt(credits, 10) || 1);
+  const totalClasses = Math.round((calStats.totalDays * c) / 5);
+  const done = Math.min(totalClasses, Math.round((calStats.daysDone * c) / 5));
+  const left = Math.max(0, totalClasses - done);
+  return {
+    done,
+    left,
+    totalClasses,
+    remainingWeeksApprox: round2(calStats.daysLeft / 5),
+  };
 }
 
 function calculateAttendance(input) {
@@ -35,14 +910,17 @@ function calculateAttendance(input) {
   let credits = parseInt(input.credits, 10);
   const attended = parseInt(input.attended, 10);
   const held = parseInt(input.held, 10);
-  let remainingWeeks = parseInt(input.remaining_weeks, 10);
+  let remainingWeeks = parseFloat(input.remaining_weeks);
+  const hasRemainingOverride =
+    input.remaining_classes_override !== undefined && input.remaining_classes_override !== null;
+  const remainingOverride = hasRemainingOverride ? parseInt(input.remaining_classes_override, 10) : null;
   let targetPct = parseFloat(input.target_pct);
 
   if (
     Number.isNaN(credits) ||
     Number.isNaN(attended) ||
     Number.isNaN(held) ||
-    Number.isNaN(remainingWeeks) ||
+    (Number.isNaN(remainingWeeks) && !hasRemainingOverride) ||
     Number.isNaN(targetPct)
   ) {
     throw new Error("Please enter valid numbers for all fields.");
@@ -53,11 +931,11 @@ function calculateAttendance(input) {
   }
 
   if (attended > held) {
-    throw new Error("Classes attended cannot be greater than total classes held!");
+    throw new Error(`Classes attended (${attended}) cannot exceed classes held (${held}).`);
   }
 
   if (credits <= 0) credits = 1;
-  if (remainingWeeks < 0) remainingWeeks = 0;
+  if (Number.isNaN(remainingWeeks) || remainingWeeks < 0) remainingWeeks = 0;
   if (targetPct < 0.0) targetPct = 0.0;
   if (targetPct > 100.0) targetPct = 100.0;
 
@@ -69,7 +947,6 @@ function calculateAttendance(input) {
   let classesSkippable = 0;
   let weeksImpact = 0.0;
 
-  // 1. Immediate Status
   if (held === 0) {
     isSafe = true;
     classesNeeded = 0;
@@ -96,8 +973,9 @@ function calculateAttendance(input) {
     weeksImpact = classesSkippable / credits;
   }
 
-  // 2. Semester-End Projection (Mon-Fri => credits classes per week)
-  const remainingClasses = credits * remainingWeeks;
+  const remainingClasses = hasRemainingOverride
+    ? Math.max(0, remainingOverride)
+    : Math.max(0, Math.round(credits * remainingWeeks));
   const totalEndClasses = held + remainingClasses;
 
   let minRequiredTotal = 0;
@@ -127,7 +1005,7 @@ function calculateAttendance(input) {
     credits,
     attended,
     held,
-    remaining_weeks: remainingWeeks,
+    remaining_weeks: round2(remainingWeeks),
     target_pct: round2(targetPct),
     current_pct: round2(currentPct),
     is_safe: isSafe,
@@ -135,6 +1013,8 @@ function calculateAttendance(input) {
     classes_skippable: classesSkippable,
     weeks_impact: round2(weeksImpact),
     remaining_classes: remainingClasses,
+    remaining_classes_override: hasRemainingOverride ? remainingClasses : null,
+    calendar_synced: Boolean(input.calendar_synced),
     must_attend_remaining: mustAttendRemaining,
     can_skip_remaining: canSkipRemaining,
     sem_possible: semPossible,
@@ -142,111 +1022,1077 @@ function calculateAttendance(input) {
   };
 }
 
-form.addEventListener("submit", (e) => {
-  e.preventDefault();
-  showError("");
+function updateCalendarSubjectPreview() {
+  const calStats = getCalendarTeachingStats();
+  if (!calStats) {
+    manualTimingFields.hidden = false;
+    heldInputEl.required = true;
+    remainingWeeksInputEl.required = true;
+    calSubjectPreview.hidden = true;
+    return;
+  }
+  manualTimingFields.hidden = true;
+  heldInputEl.required = false;
+  remainingWeeksInputEl.required = false;
+  calSubjectPreview.hidden = false;
 
-  const input = {
-    name: document.getElementById("name").value.trim(),
-    credits: parseInt(document.getElementById("credits").value, 10),
-    attended: parseInt(document.getElementById("attended").value, 10),
-    held: parseInt(document.getElementById("held").value, 10),
-    remaining_weeks: parseInt(document.getElementById("remaining_weeks").value, 10),
-    target_pct: parseFloat(document.getElementById("target_pct").value),
+  const credits = parseInt(creditsInputEl.value, 10) || 4;
+  const counts = getClassesFromCalendar(credits, calStats);
+  calSubjectPreviewText.textContent = `${counts.done} classes done · ${counts.left} classes left (${counts.totalClasses} total)`;
+
+  if (!attendedInputEl.dataset.userEdited) {
+    const currentVal = parseInt(attendedInputEl.value, 10);
+    if (Number.isNaN(currentVal) || currentVal > counts.done) {
+      attendedInputEl.value = String(counts.done);
+    }
+  }
+}
+
+function syncSubjectsWithCalendar() {
+  const calStats = getCalendarTeachingStats();
+  if (!calStats) return;
+  subjects = subjects.map((s) => {
+    const counts = getClassesFromCalendar(s.credits, calStats);
+    const clampedAttended = Math.min(s.attended, counts.done);
+    return calculateAttendance({
+      ...s,
+      attended: clampedAttended,
+      held: counts.done,
+      remaining_weeks: counts.remainingWeeksApprox,
+      remaining_classes_override: counts.left,
+      calendar_synced: true,
+    });
+  });
+}
+
+function saveCalendarAndRender(statusText = "") {
+  localStorage.setItem("unitrack_calendar_v2", JSON.stringify(calendarState));
+  if (statusText) {
+    calendarStatusEl.textContent = statusText;
+    calendarStatusEl.hidden = false;
+  }
+  renderCalendar();
+  syncSubjectsWithCalendar();
+  saveSubjectsAndRender();
+}
+
+function formatDayTag(dateKey) {
+  const ms = parseDateKeyUTC(dateKey);
+  if (ms === null) return "";
+  const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const dow = new Date(ms).getUTCDay();
+  return names[dow] || "";
+}
+
+function renderCalendar() {
+  const calStats = getCalendarTeachingStats();
+  const isActive = Boolean(calendarState.active);
+  const isDefault = Boolean(isActive && calendarState.isDefault);
+
+  clearCalendarBtn.hidden = !isActive;
+  resetDefaultCalBtn.hidden = isDefault;
+  calendarSummaryBox.hidden = !isActive;
+  calPresetWrap.hidden = !isDefault;
+  updateCalendarSubjectPreview();
+
+  if (!isActive) {
+    calendarStatusEl.hidden = true;
+    calBreakNoticeEl.hidden = true;
+    return;
+  }
+
+  if (isDefault && calendarState.presetId) {
+    calPresetSelect.value = calendarState.presetId;
+  }
+
+  calStartDateInput.value = calendarState.startDate || "";
+  calEndDateInput.value = calendarState.endDate || "";
+  calIncludeTodayInput.checked = Boolean(calendarState.includeToday);
+
+  if (calStats) {
+    calDaysDoneEl.textContent = String(calStats.daysDone);
+    calDaysLeftEl.textContent = String(calStats.daysLeft);
+    calDaysTotalEl.textContent = String(calStats.totalDays);
+    calHolidaysCountEl.textContent = String(calStats.holidaysExcluded);
+  }
+
+  const breakParts = (calendarState.breaks || []).map((b) =>
+    b.end && b.end > b.start ? `${b.label} (${b.start} to ${b.end})` : `${b.label} (from ${b.start})`
+  );
+  const todayKey = getAccessDateTime().dateKey;
+  let datePhaseNote = "";
+  if (calendarState.startDate && todayKey < calendarState.startDate) {
+    datePhaseNote = `Current date (${todayKey}) is before term start.`;
+  } else if (calendarState.endDate && todayKey > calendarState.endDate) {
+    datePhaseNote = `Current date (${todayKey}) is after Last Instruction Day.`;
+  }
+  const noticeSegments = [
+    isDefault ? "Default: MUJ 2026–27" : `Active: ${calendarState.fileName || "Custom Calendar"}`,
+    "Sat & Sun excluded",
+    breakParts.length > 0 ? `Breaks: ${breakParts.join(" · ")}` : "",
+    datePhaseNote,
+  ].filter(Boolean);
+  calBreakNoticeEl.textContent = noticeSegments.join(" · ");
+  calBreakNoticeEl.hidden = false;
+
+  holidaysListEl.innerHTML = "";
+  if (!calendarState.holidays || calendarState.holidays.length === 0) {
+    holidaysListEl.innerHTML = `<p class="holidays-empty">No weekday festival or break holidays inside this window. Add any off-days above.</p>`;
+  } else {
+    calendarState.holidays.forEach((h, idx) => {
+      const dayTag = formatDayTag(h.date);
+      const isWeekend = dayTag === "Sat" || dayTag === "Sun";
+      const dateLabel = dayTag ? `${h.date} · ${dayTag}${isWeekend ? " (Weekend)" : ""}` : h.date;
+      const row = document.createElement("div");
+      row.className = "holiday-row";
+      row.innerHTML = `
+        <div class="holiday-row-info">
+          <span class="holiday-row-date mono">${escapeHtml(dateLabel)}</span>
+          <span class="holiday-row-reason" title="${escapeHtml(h.reason)}">${escapeHtml(h.reason)}</span>
+        </div>
+        <button type="button" class="holiday-remove-btn" data-remove-holiday="${idx}">Remove</button>
+      `;
+      holidaysListEl.appendChild(row);
+    });
+  }
+}
+
+async function applyParsedCalendar(parsed, sourceLabel) {
+  calendarState.active = true;
+  calendarState.isDefault = false;
+  calendarState.presetId = "";
+  calendarState.fileName = sourceLabel;
+  calendarState.startDate = parsed.startDate;
+  calendarState.endDate = parsed.endDate;
+  calendarState.holidays = parsed.holidays;
+  calendarState.breaks = Array.isArray(parsed.breaks) ? parsed.breaks : [];
+  calendarState.includeToday = getAccessDateTime().now.getHours() >= 17;
+  pasteCalendarBox.hidden = true;
+  saveCalendarAndRender(
+    `Analyzed "${sourceLabel}": ${parsed.startDate} to ${parsed.endDate} · ${parsed.holidays.length} holiday/break date(s) detected.`
+  );
+}
+
+calendarFileInput.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  showInlineError(calendarErrorEl, "");
+  calendarStatusEl.textContent = `Analyzing "${file.name}"...`;
+  calendarStatusEl.hidden = false;
+
+  try {
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    let parsed;
+    if (ext === "ics") {
+      const text = await file.text();
+      parsed = parseIcsText(text);
+    } else if (ext === "pdf") {
+      const buf = await file.arrayBuffer();
+      const text = await extractTextFromPdf(buf);
+      parsed = parseCalendarText(text);
+    } else if (["png", "jpg", "jpeg", "webp"].includes(ext)) {
+      calendarStatusEl.textContent = `Reading text from "${file.name}"...`;
+      const text = await extractTextFromImage(file);
+      parsed = parseCalendarText(text);
+    } else {
+      const text = await file.text();
+      parsed = parseCalendarText(text);
+    }
+    await applyParsedCalendar(parsed, file.name);
+  } catch (err) {
+    calendarStatusEl.hidden = true;
+    showInlineError(calendarErrorEl, err.message);
+  } finally {
+    calendarFileInput.value = "";
+  }
+});
+
+togglePasteCalBtn.addEventListener("click", () => {
+  showInlineError(calendarErrorEl, "");
+  pasteCalendarBox.hidden = !pasteCalendarBox.hidden;
+});
+
+analyzeTextCalBtn.addEventListener("click", async () => {
+  showInlineError(calendarErrorEl, "");
+  const text = calendarTextInput.value.trim();
+  if (!text) {
+    showInlineError(calendarErrorEl, "Paste your academic calendar text first.");
+    return;
+  }
+  try {
+    const parsed = parseCalendarText(text);
+    await applyParsedCalendar(parsed, "Pasted Calendar");
+  } catch (err) {
+    showInlineError(calendarErrorEl, err.message);
+  }
+});
+
+calPresetSelect.addEventListener("change", () => {
+  showInlineError(calendarErrorEl, "");
+  calendarState = createDefaultCalendarState(calPresetSelect.value);
+  saveCalendarAndRender(`Switched to ${calendarState.fileName}.`);
+});
+
+resetDefaultCalBtn.addEventListener("click", () => {
+  showInlineError(calendarErrorEl, "");
+  calendarState = createDefaultCalendarState();
+  saveCalendarAndRender(`Default calendar restored: ${calendarState.fileName}.`);
+});
+
+manualCalBtn.addEventListener("click", () => {
+  showInlineError(calendarErrorEl, "");
+  const now = getAccessDateTime().now;
+  const year = now.getFullYear();
+  if (!calendarState.active) {
+    calendarState.active = true;
+    calendarState.isDefault = false;
+    calendarState.presetId = "";
+    calendarState.fileName = "Manual Dates";
+    calendarState.startDate = `${year}-08-01`;
+    calendarState.endDate = `${year}-12-15`;
+    calendarState.includeToday = now.getHours() >= 17;
+    calendarState.holidays = [];
+    calendarState.breaks = [];
+  }
+  saveCalendarAndRender("Manual semester calendar dates active.");
+});
+
+clearCalendarBtn.addEventListener("click", () => {
+  showInlineError(calendarErrorEl, "");
+  calendarState = {
+    active: false,
+    isDefault: false,
+    presetId: "",
+    fileName: "",
+    startDate: "",
+    endDate: "",
+    includeToday: getAccessDateTime().now.getHours() >= 17,
+    holidays: [],
+    breaks: [],
   };
+  subjects = subjects.map((s) => ({ ...s, calendar_synced: false, remaining_classes_override: null }));
+  saveCalendarAndRender();
+});
+
+[calStartDateInput, calEndDateInput].forEach((input) => {
+  input.addEventListener("change", () => {
+    showInlineError(calendarErrorEl, "");
+    const start = calStartDateInput.value;
+    const end = calEndDateInput.value;
+    if (start && end && end < start) {
+      showInlineError(calendarErrorEl, "Last teaching day must be on or after the start date.");
+      return;
+    }
+    calendarState.startDate = start;
+    calendarState.endDate = end;
+    saveCalendarAndRender();
+  });
+});
+
+calIncludeTodayInput.addEventListener("change", () => {
+  calendarState.includeToday = calIncludeTodayInput.checked;
+  saveCalendarAndRender();
+});
+
+addHolidayBtn.addEventListener("click", () => {
+  showInlineError(calendarErrorEl, "");
+  const date = newHolidayDateInput.value;
+  const reason = newHolidayReasonInput.value.trim() || "Holiday";
+  if (!date) {
+    showInlineError(calendarErrorEl, "Choose a holiday date to add.");
+    return;
+  }
+  if (!calendarState.holidays.some((h) => h.date === date)) {
+    calendarState.holidays.push({ date, reason });
+    calendarState.holidays.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  newHolidayDateInput.value = "";
+  newHolidayReasonInput.value = "";
+  saveCalendarAndRender();
+});
+
+holidaysListEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-remove-holiday]");
+  if (!btn) return;
+  const idx = parseInt(btn.dataset.removeHoliday, 10);
+  calendarState.holidays.splice(idx, 1);
+  saveCalendarAndRender();
+});
+
+creditsInputEl.addEventListener("input", updateCalendarSubjectPreview);
+attendedInputEl.addEventListener("input", () => {
+  attendedInputEl.dataset.userEdited = "1";
+});
+
+subjectForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  showInlineError(formErrorEl, "");
+
+  const name = document.getElementById("name").value.trim();
+  const credits = parseInt(creditsInputEl.value, 10);
+  const attended = parseInt(attendedInputEl.value, 10);
+  const target_pct = parseFloat(document.getElementById("target_pct").value);
+  const calStats = getCalendarTeachingStats();
+
+  let input;
+  if (calStats) {
+    const counts = getClassesFromCalendar(credits, calStats);
+    input = {
+      name,
+      credits,
+      attended,
+      held: counts.done,
+      remaining_weeks: counts.remainingWeeksApprox,
+      remaining_classes_override: counts.left,
+      calendar_synced: true,
+      target_pct,
+    };
+  } else {
+    input = {
+      name,
+      credits,
+      attended,
+      held: parseInt(heldInputEl.value, 10),
+      remaining_weeks: parseInt(remainingWeeksInputEl.value, 10),
+      target_pct,
+    };
+  }
 
   try {
     const result = calculateAttendance(input);
     subjects.push(result);
-    saveAndRender();
-    form.reset();
-    document.getElementById("credits").value = 4;
-    document.getElementById("remaining_weeks").value = 6;
+    saveSubjectsAndRender();
+    subjectForm.reset();
+    delete attendedInputEl.dataset.userEdited;
+    creditsInputEl.value = 4;
+    remainingWeeksInputEl.value = 6;
     document.getElementById("target_pct").value = 75;
+    updateCalendarSubjectPreview();
   } catch (err) {
-    showError(err.message);
+    showInlineError(formErrorEl, err.message);
   }
+});
+
+loadSampleBtn.addEventListener("click", () => {
+  const calStats = getCalendarTeachingStats();
+  const baseSample = [
+    { name: "Data Structures", credits: 4, attendedRatio: 0.85, attended: 22, held: 26, remaining_weeks: 6, target_pct: 75 },
+    { name: "Operating Systems", credits: 4, attendedRatio: 0.68, attended: 17, held: 25, remaining_weeks: 6, target_pct: 75 },
+    { name: "Discrete Mathematics", credits: 3, attendedRatio: 0.80, attended: 16, held: 20, remaining_weeks: 6, target_pct: 75 },
+  ];
+
+  subjects = baseSample.map((item) => {
+    if (calStats) {
+      const counts = getClassesFromCalendar(item.credits, calStats);
+      const attended = Math.min(counts.done, Math.round(counts.done * item.attendedRatio));
+      return calculateAttendance({
+        name: item.name,
+        credits: item.credits,
+        attended,
+        held: counts.done,
+        remaining_weeks: counts.remainingWeeksApprox,
+        remaining_classes_override: counts.left,
+        calendar_synced: true,
+        target_pct: item.target_pct,
+      });
+    }
+    return calculateAttendance(item);
+  });
+  saveSubjectsAndRender();
 });
 
 function markClass(index, didAttend) {
   const s = { ...subjects[index] };
   s.held += 1;
   if (didAttend) s.attended += 1;
-
-  try {
-    subjects[index] = calculateAttendance(s);
-    saveAndRender();
-  } catch (err) {
-    showError(err.message);
+  if (s.remaining_classes_override !== null && s.remaining_classes_override > 0) {
+    s.remaining_classes_override -= 1;
   }
+  subjects[index] = calculateAttendance(s);
+  saveSubjectsAndRender();
 }
 
 function removeSubject(index) {
   subjects.splice(index, 1);
-  saveAndRender();
+  saveSubjectsAndRender();
 }
 
-function saveAndRender() {
+function saveSubjectsAndRender() {
   localStorage.setItem("subjects", JSON.stringify(subjects));
-  render();
+  renderAttendance();
+  renderHomeSnapshot();
 }
 
-function render() {
+function renderAttendance() {
   let totalAttended = 0;
   let totalHeld = 0;
+  const calActive = Boolean(getCalendarTeachingStats());
 
-  listEl.innerHTML = "";
+  subjectsListEl.innerHTML = "";
 
-  subjects.forEach((raw, index) => {
-    const s = calculateAttendance(raw);
-    totalAttended += s.attended;
-    totalHeld += s.held;
-
-    const immediateMsg = s.is_safe
-      ? `Safe: You can skip <strong>${s.classes_skippable}</strong> consecutive classes (~${s.weeks_impact} weeks).`
-      : s.classes_needed === -1
-      ? `Shortage: Impossible to hit 100% after a missed class.`
-      : `Shortage: Attend next <strong>${s.classes_needed}</strong> classes in a row (~${s.weeks_impact} weeks).`;
-
-    const semMsg = s.sem_possible
-      ? `Semester (${s.remaining_weeks} wks = ${s.remaining_classes} left): Must attend <strong>${s.must_attend_remaining}</strong>, can skip <strong>${s.can_skip_remaining}</strong>.`
-      : `Semester Warning: Even if you attend all ${s.remaining_classes} left, max is <strong>${s.max_possible_pct}%</strong>.`;
-
-    const card = document.createElement("div");
-    card.className = `subject-card ${s.is_safe ? "" : "shortage"}`;
-    card.innerHTML = `
-      <div class="subject-header">
-        <div>
-          <strong>${escapeHtml(s.name)}</strong> (${s.credits} Credits · ${s.credits} classes/wk)
-        </div>
-        <span class="badge ${s.is_safe ? "safe" : "shortage"}">
-          ${s.current_pct}% (${s.attended}/${s.held})
-        </span>
-      </div>
-      <p>${immediateMsg}</p>
-      <p>${semMsg}</p>
-      <div class="actions">
-        <button class="btn-small" data-action="attend" data-index="${index}">+ Attended</button>
-        <button class="btn-small btn-miss" data-action="miss" data-index="${index}">+ Missed</button>
-        <button class="btn-small btn-del" data-action="delete" data-index="${index}">Delete</button>
+  if (subjects.length === 0) {
+    subjectsListEl.innerHTML = `
+      <div class="empty-state">
+        <h3>No subjects added yet</h3>
+        <p>Add a subject using the form or load sample subjects to test attendance margins.</p>
       </div>
     `;
-    listEl.appendChild(card);
-  });
+  } else {
+    subjects.forEach((raw, index) => {
+      const s = calculateAttendance(raw);
+      totalAttended += s.attended;
+      totalHeld += s.held;
+
+      const immediateMsg = s.is_safe
+        ? `Safe to skip <strong>${s.classes_skippable}</strong> consecutive classes (~${s.weeks_impact} weeks).`
+        : s.classes_needed === -1
+        ? `Impossible to hit 100% after a missed class.`
+        : `Attend the next <strong>${s.classes_needed}</strong> classes in a row (~${s.weeks_impact} weeks) to recover.`;
+
+      const semMsg = s.sem_possible
+        ? `Semester (${s.remaining_classes} classes left): Must attend <strong>${s.must_attend_remaining}</strong>, can skip <strong>${s.can_skip_remaining}</strong>.`
+        : `Semester Warning: Attending all ${s.remaining_classes} remaining classes reaches <strong>${s.max_possible_pct}%</strong> max.`;
+
+      const pctClamped = Math.max(0, Math.min(100, s.current_pct));
+      const card = document.createElement("article");
+      card.className = "subject-card";
+
+      if (editingAttendanceIndex === index) {
+        const timingEditFields = calActive
+          ? ""
+          : `
+            <label>
+              Held
+              <input type="number" data-att-field="held" min="0" value="${s.held}" required />
+            </label>
+            <label>
+              Remaining Weeks
+              <input type="number" data-att-field="remaining_weeks" min="0" value="${s.remaining_weeks}" required />
+            </label>
+          `;
+        card.innerHTML = `
+          <div class="inline-edit-grid">
+            <label>
+              Subject Name
+              <input type="text" data-att-field="name" value="${escapeHtml(s.name)}" required />
+            </label>
+            <label>
+              Credits
+              <input type="number" data-att-field="credits" min="1" max="15" value="${s.credits}" required />
+            </label>
+            <label>
+              Attended
+              <input type="number" data-att-field="attended" min="0" value="${s.attended}" required />
+            </label>
+            ${timingEditFields}
+            <label>
+              Target (%)
+              <input type="number" data-att-field="target_pct" min="1" max="100" step="0.5" value="${s.target_pct}" required />
+            </label>
+          </div>
+          <p class="form-error" data-att-error hidden></p>
+          <div class="actions">
+            <button type="button" class="btn-action btn-save" data-action="save-edit" data-index="${index}">Save</button>
+            <button type="button" class="btn-action btn-edit" data-action="cancel-edit" data-index="${index}">Cancel</button>
+            <button type="button" class="btn-action btn-del" data-action="delete" data-index="${index}">Delete</button>
+          </div>
+        `;
+      } else {
+        card.innerHTML = `
+          <div class="subject-header">
+            <div>
+              <h3 class="subject-title">${escapeHtml(s.name)}</h3>
+              <div class="subject-meta">
+                <span>${s.credits} Credits</span>
+                <span aria-hidden="true">·</span>
+                <span>${s.held} done</span>
+                <span aria-hidden="true">·</span>
+                <span>${s.remaining_classes} left</span>
+                <span aria-hidden="true">·</span>
+                <span>Target ${s.target_pct}%</span>
+              </div>
+            </div>
+            <div class="status-block">
+              <span class="status-label ${s.is_safe ? "safe" : "shortage"}">
+                ${s.is_safe ? "Safe" : "Shortage"}
+              </span>
+              <span class="status-pct mono">${s.current_pct.toFixed(2)}% (${s.attended}/${s.held})</span>
+            </div>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill ${s.is_safe ? "safe" : "shortage"}" style="width: ${pctClamped}%"></div>
+          </div>
+          <div class="subject-details">
+            <p>${immediateMsg}</p>
+            <p>${semMsg}</p>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn-action btn-attend" data-action="attend" data-index="${index}">+ Attended</button>
+            <button type="button" class="btn-action btn-miss" data-action="miss" data-index="${index}">+ Missed</button>
+            <button type="button" class="btn-action btn-edit" data-action="edit" data-index="${index}">Edit</button>
+            <button type="button" class="btn-action btn-del" data-action="delete" data-index="${index}">Delete</button>
+          </div>
+        `;
+      }
+      subjectsListEl.appendChild(card);
+    });
+  }
 
   const overall = totalHeld > 0 ? ((totalAttended / totalHeld) * 100).toFixed(2) : "0.00";
   overallPctEl.textContent = `${overall}%`;
   overallCountEl.textContent = `${totalAttended} / ${totalHeld}`;
 }
 
-listEl.addEventListener("click", (e) => {
+subjectsListEl.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
   const index = parseInt(btn.dataset.index, 10);
   const action = btn.dataset.action;
-  if (action === "attend") markClass(index, true);
-  else if (action === "miss") markClass(index, false);
-  else if (action === "delete") removeSubject(index);
+
+  if (action === "attend") {
+    markClass(index, true);
+  } else if (action === "miss") {
+    markClass(index, false);
+  } else if (action === "edit") {
+    editingAttendanceIndex = index;
+    renderAttendance();
+  } else if (action === "cancel-edit") {
+    editingAttendanceIndex = null;
+    renderAttendance();
+  } else if (action === "save-edit") {
+    const card = btn.closest(".subject-card");
+    const errEl = card.querySelector("[data-att-error]");
+    try {
+      const name = card.querySelector('[data-att-field="name"]').value.trim();
+      const credits = parseInt(card.querySelector('[data-att-field="credits"]').value, 10);
+      const attended = parseInt(card.querySelector('[data-att-field="attended"]').value, 10);
+      const target_pct = card.querySelector('[data-att-field="target_pct"]').value;
+      const calStats = getCalendarTeachingStats();
+
+      let updated;
+      if (calStats) {
+        const counts = getClassesFromCalendar(credits, calStats);
+        updated = calculateAttendance({
+          name,
+          credits,
+          attended,
+          held: counts.done,
+          remaining_weeks: counts.remainingWeeksApprox,
+          remaining_classes_override: counts.left,
+          calendar_synced: true,
+          target_pct,
+        });
+      } else {
+        updated = calculateAttendance({
+          name,
+          credits,
+          attended,
+          held: card.querySelector('[data-att-field="held"]').value,
+          remaining_weeks: card.querySelector('[data-att-field="remaining_weeks"]').value,
+          target_pct,
+        });
+      }
+
+      subjects[index] = updated;
+      editingAttendanceIndex = null;
+      saveSubjectsAndRender();
+    } catch (err) {
+      showInlineError(errEl, err.message);
+    }
+  } else if (action === "delete") {
+    if (editingAttendanceIndex === index) editingAttendanceIndex = null;
+    else if (editingAttendanceIndex !== null && editingAttendanceIndex > index) editingAttendanceIndex -= 1;
+    removeSubject(index);
+  }
 });
 
-render();
+// ==========================================
+// CGPA & SGPA CALCULATOR
+// ==========================================
+const courseForm = document.getElementById("courseForm");
+const courseGradeSelect = document.getElementById("courseGrade");
+const courseErrorEl = document.getElementById("courseError");
+const coursesListEl = document.getElementById("coursesList");
+const clearCoursesBtn = document.getElementById("clearCoursesBtn");
+const calcSgpaBtn = document.getElementById("calcSgpaBtn");
+const sgpaResultPanel = document.getElementById("sgpaResultPanel");
+const sgpaValueEl = document.getElementById("sgpaValue");
+const totalCreditsValueEl = document.getElementById("totalCreditsValue");
+const totalPointsValueEl = document.getElementById("totalPointsValue");
+const cgpaYesBtn = document.getElementById("cgpaYesBtn");
+const cgpaNoBtn = document.getElementById("cgpaNoBtn");
+const cgpaNoMessage = document.getElementById("cgpaNoMessage");
+const olderSemsSection = document.getElementById("olderSemsSection");
+const addOlderSemBtn = document.getElementById("addOlderSemBtn");
+const olderSemsListEl = document.getElementById("olderSemsList");
+const olderSemErrorEl = document.getElementById("olderSemError");
+const calcCgpaBtn = document.getElementById("calcCgpaBtn");
+const cgpaFinalBox = document.getElementById("cgpaFinalBox");
+const cgpaSemCountEl = document.getElementById("cgpaSemCount");
+const cgpaValueEl = document.getElementById("cgpaValue");
+
+function computeCurrentSgpa() {
+  let totalCredits = 0;
+  let totalPoints = 0;
+  cgpaState.courses.forEach((c) => {
+    const pt = GRADE_POINTS[c.grade];
+    if (typeof pt === "number") {
+      totalCredits += c.credits;
+      totalPoints += c.credits * pt;
+    }
+  });
+  const sgpa = totalCredits > 0 ? totalPoints / totalCredits : 0;
+  return { sgpa, totalCredits, totalPoints };
+}
+
+courseForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  showInlineError(courseErrorEl, "");
+
+  const name = document.getElementById("courseName").value.trim();
+  const credits = parseFloat(document.getElementById("courseCredits").value);
+  const grade = courseGradeSelect.value;
+
+  if (!name || Number.isNaN(credits) || credits <= 0) {
+    showInlineError(courseErrorEl, "Enter a subject name and positive credits.");
+    return;
+  }
+
+  if (!(grade in GRADE_POINTS)) {
+    showInlineError(courseErrorEl, "Select a valid grade from A+ to F.");
+    return;
+  }
+
+  cgpaState.courses.push({ name, credits, grade });
+  courseForm.reset();
+  document.getElementById("courseCredits").value = 4;
+  if (cgpaState.sgpaCalculated && cgpaState.cgpaCalculated) {
+    recalculateCgpaIfValid();
+  }
+  saveCgpaAndRender();
+});
+
+calcSgpaBtn.addEventListener("click", () => {
+  showInlineError(courseErrorEl, "");
+  if (cgpaState.courses.length === 0) {
+    showInlineError(courseErrorEl, "Add at least one subject before calculating SGPA.");
+    return;
+  }
+  cgpaState.sgpaCalculated = true;
+  if (cgpaState.cgpaCalculated) {
+    recalculateCgpaIfValid();
+  }
+  saveCgpaAndRender();
+});
+
+clearCoursesBtn.addEventListener("click", () => {
+  showInlineError(courseErrorEl, "");
+  showInlineError(olderSemErrorEl, "");
+  editingCourseIndex = null;
+  cgpaState.courses = [];
+  cgpaState.sgpaCalculated = false;
+  cgpaState.wantCgpa = null;
+  cgpaState.cgpaCalculated = false;
+  cgpaState.finalCgpa = null;
+  saveCgpaAndRender();
+});
+
+coursesListEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-course-action]");
+  if (!btn) return;
+  const idx = parseInt(btn.dataset.index, 10);
+  const action = btn.dataset.courseAction;
+
+  if (action === "edit") {
+    editingCourseIndex = idx;
+    renderCgpa();
+  } else if (action === "cancel") {
+    editingCourseIndex = null;
+    renderCgpa();
+  } else if (action === "save") {
+    const card = btn.closest(".subject-card");
+    const errEl = card.querySelector("[data-course-edit-error]");
+    const name = card.querySelector('[data-course-field="name"]').value.trim();
+    const credits = parseFloat(card.querySelector('[data-course-field="credits"]').value);
+    const grade = card.querySelector('[data-course-field="grade"]').value;
+
+    if (!name || Number.isNaN(credits) || credits <= 0) {
+      showInlineError(errEl, "Enter a subject name and positive credits.");
+      return;
+    }
+    if (!(grade in GRADE_POINTS)) {
+      showInlineError(errEl, "Select a valid grade from A+ to F.");
+      return;
+    }
+
+    cgpaState.courses[idx] = { name, credits, grade };
+    editingCourseIndex = null;
+    if (cgpaState.sgpaCalculated && cgpaState.cgpaCalculated) {
+      recalculateCgpaIfValid();
+    }
+    saveCgpaAndRender();
+  } else if (action === "delete") {
+    if (editingCourseIndex === idx) editingCourseIndex = null;
+    else if (editingCourseIndex !== null && editingCourseIndex > idx) editingCourseIndex -= 1;
+    cgpaState.courses.splice(idx, 1);
+    if (cgpaState.courses.length === 0) {
+      cgpaState.sgpaCalculated = false;
+      cgpaState.wantCgpa = null;
+      cgpaState.cgpaCalculated = false;
+      cgpaState.finalCgpa = null;
+    } else if (cgpaState.sgpaCalculated && cgpaState.cgpaCalculated) {
+      recalculateCgpaIfValid();
+    }
+    saveCgpaAndRender();
+  }
+});
+
+cgpaYesBtn.addEventListener("click", () => {
+  showInlineError(olderSemErrorEl, "");
+  cgpaState.wantCgpa = "yes";
+  if (!Array.isArray(cgpaState.olderSems) || cgpaState.olderSems.length === 0) {
+    cgpaState.olderSems = [""];
+  }
+  saveCgpaAndRender();
+});
+
+cgpaNoBtn.addEventListener("click", () => {
+  showInlineError(olderSemErrorEl, "");
+  cgpaState.wantCgpa = "no";
+  cgpaState.cgpaCalculated = false;
+  cgpaState.finalCgpa = null;
+  saveCgpaAndRender();
+});
+
+addOlderSemBtn.addEventListener("click", () => {
+  cgpaState.olderSems.push("");
+  saveCgpaAndRender();
+});
+
+olderSemsListEl.addEventListener("input", (e) => {
+  const input = e.target.closest("input[data-older-sem]");
+  if (!input) return;
+  const idx = parseInt(input.dataset.olderSem, 10);
+  cgpaState.olderSems[idx] = input.value;
+  localStorage.setItem("unitrack_cgpa_v2", JSON.stringify(cgpaState));
+});
+
+olderSemsListEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-remove-sem]");
+  if (!btn) return;
+  const idx = parseInt(btn.dataset.removeSem, 10);
+  if (cgpaState.olderSems.length > 1) {
+    cgpaState.olderSems.splice(idx, 1);
+  } else {
+    cgpaState.olderSems[0] = "";
+  }
+  if (cgpaState.cgpaCalculated) {
+    recalculateCgpaIfValid();
+  }
+  saveCgpaAndRender();
+});
+
+function recalculateCgpaIfValid() {
+  const { sgpa } = computeCurrentSgpa();
+  const parsed = [];
+  for (let i = 0; i < cgpaState.olderSems.length; i += 1) {
+    const raw = String(cgpaState.olderSems[i]).trim();
+    if (raw === "") continue;
+    const val = parseFloat(raw);
+    if (Number.isNaN(val) || val < 0 || val > 10) {
+      return { ok: false, error: `Older Semester ${i + 1} SGPA must be between 0 and 10.` };
+    }
+    parsed.push(val);
+  }
+
+  if (parsed.length === 0) {
+    return { ok: false, error: "Enter at least one older semester SGPA." };
+  }
+
+  const allSgpas = [sgpa, ...parsed];
+  const avg = allSgpas.reduce((acc, n) => acc + n, 0) / allSgpas.length;
+  cgpaState.cgpaCalculated = true;
+  cgpaState.finalCgpa = round2(avg);
+  cgpaState.semCount = allSgpas.length;
+  return { ok: true };
+}
+
+calcCgpaBtn.addEventListener("click", () => {
+  showInlineError(olderSemErrorEl, "");
+  const res = recalculateCgpaIfValid();
+  if (!res.ok) {
+    showInlineError(olderSemErrorEl, res.error);
+    return;
+  }
+  saveCgpaAndRender();
+});
+
+function saveCgpaAndRender() {
+  localStorage.setItem("unitrack_cgpa_v2", JSON.stringify(cgpaState));
+  renderCgpa();
+  renderHomeSnapshot();
+}
+
+function renderCgpa() {
+  coursesListEl.innerHTML = "";
+
+  if (cgpaState.courses.length === 0) {
+    coursesListEl.innerHTML = `
+      <div class="empty-state">
+        <h3>No subjects added yet</h3>
+        <p>Add your subjects with credits and grades, then click Calculate SGPA.</p>
+      </div>
+    `;
+    sgpaResultPanel.hidden = true;
+    return;
+  }
+
+  cgpaState.courses.forEach((c, idx) => {
+    const card = document.createElement("article");
+    card.className = "subject-card";
+
+    if (editingCourseIndex === idx) {
+      const gradeOptions = Object.keys(GRADE_POINTS)
+        .map((g) => `<option value="${g}" ${g === c.grade ? "selected" : ""}>${g}</option>`)
+        .join("");
+
+      card.innerHTML = `
+        <div class="inline-edit-grid">
+          <label>
+            Subject Name
+            <input type="text" data-course-field="name" value="${escapeHtml(c.name)}" required />
+          </label>
+          <label>
+            Credits
+            <input type="number" data-course-field="credits" min="1" max="15" step="0.5" value="${c.credits}" required />
+          </label>
+          <label>
+            Grade Achieved
+            <select data-course-field="grade">${gradeOptions}</select>
+          </label>
+        </div>
+        <p class="form-error" data-course-edit-error hidden></p>
+        <div class="actions">
+          <button type="button" class="btn-action btn-save" data-course-action="save" data-index="${idx}">Save</button>
+          <button type="button" class="btn-action btn-edit" data-course-action="cancel" data-index="${idx}">Cancel</button>
+          <button type="button" class="btn-action btn-del" data-course-action="delete" data-index="${idx}">Delete</button>
+        </div>
+      `;
+    } else {
+      card.innerHTML = `
+        <div class="subject-header">
+          <div>
+            <h3 class="subject-title">${escapeHtml(c.name)}</h3>
+            <div class="subject-meta">
+              <span>${c.credits} Credits</span>
+              <span aria-hidden="true">·</span>
+              <span>Grade ${escapeHtml(c.grade)}</span>
+            </div>
+          </div>
+          <div class="card-row-actions">
+            <button type="button" class="btn-action btn-edit" data-course-action="edit" data-index="${idx}">Edit</button>
+            <button type="button" class="btn-action btn-del" data-course-action="delete" data-index="${idx}">Delete</button>
+          </div>
+        </div>
+      `;
+    }
+    coursesListEl.appendChild(card);
+  });
+
+  if (!cgpaState.sgpaCalculated) {
+    sgpaResultPanel.hidden = true;
+    return;
+  }
+
+  sgpaResultPanel.hidden = false;
+  const { sgpa, totalCredits, totalPoints } = computeCurrentSgpa();
+  sgpaValueEl.textContent = sgpa.toFixed(2);
+  totalCreditsValueEl.textContent = Number.isInteger(totalCredits) ? String(totalCredits) : totalCredits.toFixed(1);
+  totalPointsValueEl.textContent = Number.isInteger(totalPoints) ? String(totalPoints) : totalPoints.toFixed(1);
+
+  cgpaYesBtn.classList.toggle("active", cgpaState.wantCgpa === "yes");
+  cgpaNoBtn.classList.toggle("active", cgpaState.wantCgpa === "no");
+
+  cgpaNoMessage.hidden = cgpaState.wantCgpa !== "no";
+  olderSemsSection.hidden = cgpaState.wantCgpa !== "yes";
+
+  if (cgpaState.wantCgpa === "yes") {
+    olderSemsListEl.innerHTML = "";
+    cgpaState.olderSems.forEach((val, idx) => {
+      const row = document.createElement("div");
+      row.className = "older-sem-row";
+      row.innerHTML = `
+        <label>
+          Semester ${idx + 1} SGPA
+          <input
+            type="number"
+            min="0"
+            max="10"
+            step="0.01"
+            placeholder="e.g. 8.50"
+            value="${escapeHtml(val)}"
+            data-older-sem="${idx}"
+          />
+        </label>
+        <button type="button" class="btn-action btn-del" data-remove-sem="${idx}" aria-label="Remove semester ${idx + 1}">Remove</button>
+      `;
+      olderSemsListEl.appendChild(row);
+    });
+
+    if (cgpaState.cgpaCalculated && cgpaState.finalCgpa !== null) {
+      cgpaFinalBox.hidden = false;
+      cgpaSemCountEl.textContent = String(cgpaState.semCount || cgpaState.olderSems.length + 1);
+      cgpaValueEl.textContent = Number(cgpaState.finalCgpa).toFixed(2);
+    } else {
+      cgpaFinalBox.hidden = true;
+    }
+  }
+}
+
+// ==========================================
+// TARGET CGPA PLANNER
+// ==========================================
+const plannerForm = document.getElementById("plannerForm");
+const plannerErrorEl = document.getElementById("plannerError");
+const requiredSgpaDisplayEl = document.getElementById("requiredSgpaDisplay");
+const plannerMessageEl = document.getElementById("plannerMessage");
+const planTotalCreditsEl = document.getElementById("planTotalCredits");
+const planMaxCgpaEl = document.getElementById("planMaxCgpa");
+
+function calculatePlan(input) {
+  const scale = parseFloat(input.scale);
+  const currentCgpa = parseFloat(input.currentCgpa);
+  const completedCredits = parseFloat(input.completedCredits);
+  const remainingCredits = parseFloat(input.remainingCredits);
+  const targetCgpa = parseFloat(input.targetCgpa);
+
+  if (
+    Number.isNaN(scale) ||
+    Number.isNaN(currentCgpa) ||
+    Number.isNaN(completedCredits) ||
+    Number.isNaN(remainingCredits) ||
+    Number.isNaN(targetCgpa)
+  ) {
+    throw new Error("Please enter valid numbers in all fields.");
+  }
+
+  if (completedCredits < 0 || remainingCredits <= 0) {
+    throw new Error("Completed credits must be >= 0 and remaining credits must be > 0.");
+  }
+
+  if (currentCgpa < 0 || currentCgpa > scale || targetCgpa < 0 || targetCgpa > scale) {
+    throw new Error(`CGPA values must be between 0 and ${scale}.`);
+  }
+
+  const totalCredits = completedCredits + remainingCredits;
+  const requiredPoints = targetCgpa * totalCredits - currentCgpa * completedCredits;
+  const requiredSgpa = requiredPoints / remainingCredits;
+  const maxPossibleCgpa = (currentCgpa * completedCredits + scale * remainingCredits) / totalCredits;
+
+  return {
+    scale,
+    targetCgpa,
+    totalCredits,
+    requiredSgpa: round2(requiredSgpa),
+    maxPossibleCgpa: round2(maxPossibleCgpa),
+    achievable: requiredSgpa <= scale + 1e-9,
+  };
+}
+
+plannerForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  showInlineError(plannerErrorEl, "");
+
+  try {
+    plannerState = calculatePlan({
+      scale: document.getElementById("planScale").value,
+      currentCgpa: document.getElementById("planCurrentCgpa").value,
+      completedCredits: document.getElementById("planCompletedCredits").value,
+      remainingCredits: document.getElementById("planRemainingCredits").value,
+      targetCgpa: document.getElementById("planTargetCgpa").value,
+    });
+    localStorage.setItem("unitrack_planner", JSON.stringify(plannerState));
+    renderPlanner();
+    renderHomeSnapshot();
+  } catch (err) {
+    showInlineError(plannerErrorEl, err.message);
+  }
+});
+
+function renderPlanner() {
+  if (!plannerState) return;
+  const p = plannerState;
+  planTotalCreditsEl.textContent = String(p.totalCredits);
+  planMaxCgpaEl.textContent = p.maxPossibleCgpa.toFixed(2);
+
+  if (p.requiredSgpa <= 0) {
+    requiredSgpaDisplayEl.textContent = "0.00";
+    plannerMessageEl.textContent = `You have already secured enough points to maintain ${p.targetCgpa.toFixed(2)} CGPA.`;
+  } else if (p.achievable) {
+    requiredSgpaDisplayEl.textContent = `${p.requiredSgpa.toFixed(2)} / ${p.scale}`;
+    plannerMessageEl.textContent = `Average at least ${p.requiredSgpa.toFixed(2)} SGPA across your remaining credits to finish at ${p.targetCgpa.toFixed(2)} CGPA.`;
+  } else {
+    requiredSgpaDisplayEl.textContent = `${p.requiredSgpa.toFixed(2)} (Above Max)`;
+    plannerMessageEl.textContent = `A ${p.targetCgpa.toFixed(2)} target exceeds the ${p.scale}.0 scale limit. Your highest reachable CGPA is ${p.maxPossibleCgpa.toFixed(2)}.`;
+  }
+}
+
+// ==========================================
+// HOME SNAPSHOT
+// ==========================================
+function renderHomeSnapshot() {
+  const homeOverallPct = document.getElementById("homeOverallPct");
+  const homeOverallDetail = document.getElementById("homeOverallDetail");
+  const homeSgpa = document.getElementById("homeSgpa");
+  const homeCgpaDetail = document.getElementById("homeCgpaDetail");
+  const homeTargetStatus = document.getElementById("homeTargetStatus");
+  const homeTargetDetail = document.getElementById("homeTargetDetail");
+
+  let totalAttended = 0;
+  let totalHeld = 0;
+  subjects.forEach((s) => {
+    totalAttended += Number(s.attended) || 0;
+    totalHeld += Number(s.held) || 0;
+  });
+  const pct = totalHeld > 0 ? ((totalAttended / totalHeld) * 100).toFixed(2) : "0.00";
+  homeOverallPct.textContent = `${pct}%`;
+  homeOverallDetail.textContent = `${subjects.length} ${subjects.length === 1 ? "subject" : "subjects"} tracked`;
+
+  const { sgpa } = computeCurrentSgpa();
+  if (cgpaState.sgpaCalculated && cgpaState.cgpaCalculated && cgpaState.finalCgpa !== null) {
+    homeSgpa.textContent = `${sgpa.toFixed(2)} · ${Number(cgpaState.finalCgpa).toFixed(2)} CGPA`;
+  } else if (cgpaState.sgpaCalculated) {
+    homeSgpa.textContent = sgpa.toFixed(2);
+  } else {
+    homeSgpa.textContent = "0.00";
+  }
+  homeCgpaDetail.textContent = `${cgpaState.courses.length} ${cgpaState.courses.length === 1 ? "subject" : "subjects"} added`;
+
+  if (plannerState) {
+    homeTargetStatus.textContent = plannerState.achievable
+      ? `${Math.max(0, plannerState.requiredSgpa).toFixed(2)} SGPA`
+      : `Max ${plannerState.maxPossibleCgpa.toFixed(2)}`;
+    homeTargetDetail.textContent = `Target ${plannerState.targetCgpa.toFixed(2)} CGPA`;
+  } else {
+    homeTargetStatus.textContent = "—";
+    homeTargetDetail.textContent = "Set a target in Planner";
+  }
+}
+
+// ==========================================
+// INITIALIZATION
+// ==========================================
+updateAttendanceClock();
+setInterval(updateAttendanceClock, 1000);
+renderCalendar();
+if (calendarState.active) {
+  syncSubjectsWithCalendar();
+  localStorage.setItem("subjects", JSON.stringify(subjects));
+}
+renderAttendance();
+renderCgpa();
+renderPlanner();
+renderHomeSnapshot();
+
+const initialHash = window.location.hash.replace("#", "");
+navigateTo(initialHash || "home");

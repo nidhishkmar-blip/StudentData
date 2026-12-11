@@ -3,57 +3,483 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Student Attendance Tracker</title>
-  <meta name="description" content="Credit-based (Mon–Fri) student attendance calculator and semester projection tracker." />
-  <meta property="og:title" content="Student Attendance Tracker" />
-  <meta property="og:description" content="Credit-based (Mon–Fri) student attendance calculator and semester projection tracker." />
+  <title>UniTrack — Student Attendance, CGPA &amp; Semester Hub</title>
+  <meta name="description" content="UniTrack helps students track Mon–Fri attendance, calculate CGPA, and plan semester targets in one clean workspace." />
+  <meta property="og:title" content="UniTrack — Student Attendance, CGPA &amp; Semester Hub" />
+  <meta property="og:description" content="UniTrack helps students track Mon–Fri attendance, calculate CGPA, and plan semester targets in one clean workspace." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>Attendance Tracker</h1>
-      <p>Credit-based (Mon–Fri) attendance &amp; semester calculator</p>
+  <div class="site-shell">
+    <header class="topbar">
+      <a href="#home" class="brand" data-nav="home">UniTrack</a>
+
+      <nav class="topnav" aria-label="Primary navigation">
+        <a href="#home" class="nav-link active" data-nav="home">Home</a>
+        <a href="#attendance" class="nav-link" data-nav="attendance">Attendance</a>
+        <a href="#cgpa" class="nav-link" data-nav="cgpa">CGPA</a>
+        <a href="#planner" class="nav-link" data-nav="planner">Planner</a>
+      </nav>
+
+      <div class="topbar-cta">
+        <button type="button" class="btn-primary btn-compact" data-go="attendance">Check Attendance</button>
+      </div>
     </header>
 
-    <section class="summary-bar" id="overallSummary">
-      <span>Overall Attendance: <strong id="overallPct">0.00%</strong></span>
-      <span>Total Classes: <strong id="overallCount">0 / 0</strong></span>
-    </section>
+    <main class="main-content">
+      <!-- HOME VIEW -->
+      <section id="view-home" class="view active" aria-labelledby="home-title">
+        <div class="hero">
+          <div class="hero-copy">
+            <p class="hero-kicker">Academic Workspace · Semester Companion</p>
+            <h1 id="home-title" class="hero-title">
+              <span class="brand-display">UniTrack</span>
+              <span class="hero-question">Hey, what do you want to check today?</span>
+            </h1>
+            <p class="hero-subtitle">
+              Keep your semester numbers in one place without spreadsheets or guesswork. Monitor Mon–Fri class margins, compute your SGPA and CGPA, and map out what it takes to hit your target.
+            </p>
+            <div class="hero-actions">
+              <button type="button" class="btn-primary" data-go="attendance">Open Attendance Tracker</button>
+              <button type="button" class="btn-secondary" data-go="cgpa">Calculate CGPA</button>
+            </div>
+          </div>
 
-    <form id="subjectForm" class="card">
-      <h2>Add / Calculate Subject</h2>
-      <div class="grid">
-        <label>
-          Subject Name
-          <input type="text" id="name" placeholder="e.g. Data Structures" required />
-        </label>
-        <label>
-          Credits (Classes/Week, Mon–Fri)
-          <input type="number" id="credits" min="1" max="15" value="4" required />
-        </label>
-        <label>
-          Classes Attended
-          <input type="number" id="attended" min="0" value="18" required />
-        </label>
-        <label>
-          Total Classes Held
-          <input type="number" id="held" min="0" value="25" required />
-        </label>
-        <label>
-          Remaining Weeks in Semester
-          <input type="number" id="remaining_weeks" min="0" value="6" required />
-        </label>
-        <label>
-          Minimum Target (%)
-          <input type="number" id="target_pct" min="1" max="100" step="0.5" value="75" required />
-        </label>
-      </div>
-      <p id="formError" class="form-error" hidden></p>
-      <button type="submit">Calculate &amp; Save Subject</button>
-    </form>
+          <aside class="hero-summary" aria-label="Live semester snapshot">
+            <div class="snapshot-header">
+              <h2>Your Snapshot</h2>
+              <span class="snapshot-meta">Saved locally in this browser</span>
+            </div>
+            <div class="snapshot-grid">
+              <div class="snapshot-item">
+                <span class="snapshot-label">Overall Attendance</span>
+                <strong id="homeOverallPct" class="snapshot-value mono">0.00%</strong>
+                <span id="homeOverallDetail" class="snapshot-sub">0 subjects tracked</span>
+              </div>
+              <div class="snapshot-item">
+                <span class="snapshot-label">Calculated SGPA</span>
+                <strong id="homeSgpa" class="snapshot-value mono">0.00</strong>
+                <span id="homeCgpaDetail" class="snapshot-sub">0 courses added</span>
+              </div>
+              <div class="snapshot-item">
+                <span class="snapshot-label">Next Target Plan</span>
+                <strong id="homeTargetStatus" class="snapshot-value mono">—</strong>
+                <span id="homeTargetDetail" class="snapshot-sub">Set a target in Planner</span>
+              </div>
+            </div>
+          </aside>
+        </div>
 
-    <section id="subjectsList" class="subjects-list"></section>
+        <section class="tools-section" aria-labelledby="tools-heading">
+          <div class="section-head">
+            <h2 id="tools-heading">Choose your tool</h2>
+            <p>Everything runs instantly offline with automatic browser storage.</p>
+          </div>
+
+          <div class="tools-grid">
+            <article class="tool-card">
+              <div class="tool-index mono">01</div>
+              <h3>Attendance Tracker</h3>
+              <p>Credit-based (Mon–Fri) tracker that calculates safe skip margins, recovery streaks, and semester-end feasibility.</p>
+              <div class="tool-meta">
+                <span>Mon–Fri schedule</span>
+                <span aria-hidden="true">·</span>
+                <span>One-tap +1 updates</span>
+              </div>
+              <button type="button" class="tool-link" data-go="attendance">
+                Launch Attendance
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </article>
+
+            <article class="tool-card">
+              <div class="tool-index mono">02</div>
+              <h3>CGPA &amp; SGPA Calculator</h3>
+              <p>Enter your semester subjects with credits and grades to compute SGPA, then average with older semesters for CGPA.</p>
+              <div class="tool-meta">
+                <span>Credit-weighted SGPA</span>
+                <span aria-hidden="true">·</span>
+                <span>Semester-average CGPA</span>
+              </div>
+              <button type="button" class="tool-link" data-go="cgpa">
+                Launch CGPA
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </article>
+
+            <article class="tool-card">
+              <div class="tool-index mono">03</div>
+              <h3>Target Grade Planner</h3>
+              <p>Find the exact SGPA you need across remaining credits to lift your cumulative CGPA to your goal before graduation.</p>
+              <div class="tool-meta">
+                <span>What-if projection</span>
+                <span aria-hidden="true">·</span>
+                <span>Feasibility check</span>
+              </div>
+              <button type="button" class="tool-link" data-go="planner">
+                Launch Planner
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </article>
+          </div>
+        </section>
+      </section>
+
+      <!-- ATTENDANCE VIEW -->
+      <section id="view-attendance" class="view" aria-labelledby="attendance-title" hidden>
+        <div class="page-header">
+          <div>
+            <p class="page-kicker">UniTrack · Attendance</p>
+            <h1 id="attendance-title" class="page-title">Attendance Tracker</h1>
+            <p class="page-subtitle">Credit-based (Mon–Fri) margin calculator and semester projection.</p>
+            <p class="access-datetime">
+              Local Date &amp; Time: <span id="attendanceClock" class="mono">—</span>
+            </p>
+          </div>
+          <div class="summary-strip" id="overallSummary">
+            <div class="summary-metric">
+              <span class="metric-label">Overall Attendance</span>
+              <strong id="overallPct" class="metric-value mono">0.00%</strong>
+            </div>
+            <div class="summary-divider" aria-hidden="true"></div>
+            <div class="summary-metric">
+              <span class="metric-label">Total Classes</span>
+              <strong id="overallCount" class="metric-value mono">0 / 0</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- ACADEMIC CALENDAR ANALYZER -->
+        <section class="panel calendar-panel" aria-labelledby="calendar-heading">
+          <div class="calendar-head">
+            <div>
+              <h2 id="calendar-heading">University Academic Calendar</h2>
+              <p class="calendar-sub">
+                MUJ Academic Calendar 2026–2027 is loaded by default (weekends, festival days, and break windows excluded). Upload another calendar (PDF, image, ICS, CSV, or TXT) anytime to switch.
+              </p>
+            </div>
+            <div class="calendar-actions">
+              <label class="btn-secondary calendar-upload-btn" for="calendarFileInput">
+                Upload Calendar
+                <input
+                  type="file"
+                  id="calendarFileInput"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.ics,.csv,.txt,.json"
+                  hidden
+                />
+              </label>
+              <button type="button" id="togglePasteCalBtn" class="btn-ghost">Paste Text</button>
+              <button type="button" id="manualCalBtn" class="btn-ghost">Set Dates</button>
+              <button type="button" id="resetDefaultCalBtn" class="btn-ghost" hidden>Use Default Calendar</button>
+              <button type="button" id="clearCalendarBtn" class="btn-ghost">Manual Mode</button>
+            </div>
+          </div>
+
+          <div id="pasteCalendarBox" class="paste-calendar-box" hidden>
+            <label>
+              Paste Academic Calendar Text
+              <textarea
+                id="calendarTextInput"
+                rows="4"
+                placeholder="Paste dates & holidays, e.g.&#10;Commencement of Classes: 22 Jul 2026&#10;Dussehra: 20 Oct 2026&#10;Start of Winter Break: 03 Dec 2026&#10;End of Winter Break: 03 Jan 2027&#10;Last Instruction Day: 13 Nov 2026"
+              ></textarea>
+            </label>
+            <div class="paste-actions">
+              <button type="button" id="analyzeTextCalBtn" class="btn-primary btn-compact">Analyze Text</button>
+            </div>
+          </div>
+
+          <p id="calendarStatus" class="calendar-status" hidden></p>
+          <p id="calendarError" class="form-error" hidden></p>
+
+          <div id="calendarSummaryBox" class="calendar-summary-box" hidden>
+            <div class="calendar-dates-grid">
+              <label id="calPresetWrap">
+                Default MUJ 2026–27 Term
+                <select id="calPresetSelect">
+                  <option value="odd-higher">Odd Sem 2026 · Higher Semesters (22 Jul – 13 Nov)</option>
+                  <option value="odd-first">Odd Sem 2026 · 1st Semester (27 Jul – 13 Nov)</option>
+                  <option value="even">Even Sem 2027 (04 Jan – 20 Apr)</option>
+                </select>
+              </label>
+              <label>
+                Classes Start Date
+                <input type="date" id="calStartDate" />
+              </label>
+              <label>
+                Last Teaching Day
+                <input type="date" id="calEndDate" />
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="calIncludeToday" />
+                <span>Count today's classes as done</span>
+              </label>
+            </div>
+
+            <p id="calBreakNotice" class="cal-break-notice" hidden></p>
+
+            <div class="calendar-metrics-row">
+              <div class="cal-metric">
+                <span>Teaching Days Done</span>
+                <strong id="calDaysDone" class="mono">0</strong>
+              </div>
+              <div class="cal-metric">
+                <span>Teaching Days Left</span>
+                <strong id="calDaysLeft" class="mono">0</strong>
+              </div>
+              <div class="cal-metric">
+                <span>Total Teaching Days</span>
+                <strong id="calDaysTotal" class="mono">0</strong>
+              </div>
+              <div class="cal-metric">
+                <span>Holidays Excluded</span>
+                <strong id="calHolidaysCount" class="mono">0</strong>
+              </div>
+            </div>
+
+            <div class="holidays-block">
+              <div class="holidays-header">
+                <h3>Detected Holidays &amp; Break Days</h3>
+                <div class="holiday-add-row">
+                  <input type="date" id="newHolidayDate" aria-label="Holiday date" />
+                  <input type="text" id="newHolidayReason" placeholder="Festival / Holiday (e.g. Diwali)" aria-label="Holiday reason" />
+                  <button type="button" id="addHolidayBtn" class="btn-ghost">Add Holiday</button>
+                </div>
+              </div>
+              <div id="holidaysList" class="holidays-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="workspace-split">
+          <form id="subjectForm" class="panel form-panel">
+            <h2>Add Subject</h2>
+            <div class="form-grid">
+              <label>
+                Subject Name
+                <input type="text" id="name" placeholder="e.g. Data Structures" required />
+              </label>
+              <label>
+                Credits (Classes/Week, Mon–Fri)
+                <input type="number" id="credits" min="1" max="15" value="4" required />
+              </label>
+              <label>
+                Classes Attended
+                <input type="number" id="attended" min="0" value="18" required />
+              </label>
+              <div id="manualTimingFields" class="manual-timing-fields">
+                <label>
+                  Total Classes Held
+                  <input type="number" id="held" min="0" value="25" required />
+                </label>
+                <label>
+                  Remaining Weeks in Semester
+                  <input type="number" id="remaining_weeks" min="0" value="6" required />
+                </label>
+              </div>
+              <div id="calSubjectPreview" class="cal-subject-preview" hidden>
+                <span class="preview-title">Calculated from Academic Calendar</span>
+                <p id="calSubjectPreviewText" class="mono">—</p>
+              </div>
+              <label>
+                Minimum Target (%)
+                <input type="number" id="target_pct" min="1" max="100" step="0.5" value="75" required />
+              </label>
+            </div>
+            <p id="formError" class="form-error" hidden></p>
+            <button type="submit" class="btn-primary btn-full">Calculate &amp; Save Subject</button>
+          </form>
+
+          <div class="list-column">
+            <div class="list-toolbar">
+              <h2>Saved Subjects</h2>
+              <button type="button" id="loadSampleBtn" class="btn-ghost">Load Sample Subjects</button>
+            </div>
+            <section id="subjectsList" class="subjects-list"></section>
+          </div>
+        </div>
+      </section>
+
+      <!-- CGPA VIEW -->
+      <section id="view-cgpa" class="view" aria-labelledby="cgpa-title" hidden>
+        <div class="page-header">
+          <div>
+            <p class="page-kicker">UniTrack · Grades</p>
+            <h1 id="cgpa-title" class="page-title">CGPA &amp; SGPA Calculator</h1>
+            <p class="page-subtitle">Add all subjects for your current semester with credits and achieved grades to calculate SGPA, then optionally average with older semesters for CGPA.</p>
+          </div>
+        </div>
+
+        <div class="workspace-split">
+          <form id="courseForm" class="panel form-panel">
+            <h2>Add Subject</h2>
+            <div class="form-grid">
+              <label>
+                Subject Name
+                <input type="text" id="courseName" placeholder="e.g. Operating Systems" required />
+              </label>
+              <label>
+                Credits
+                <input type="number" id="courseCredits" min="1" max="15" step="0.5" value="4" required />
+              </label>
+              <label>
+                Grade Achieved
+                <select id="courseGrade" required>
+                  <option value="A+">A+</option>
+                  <option value="A">A</option>
+                  <option value="B">B</option>
+                  <option value="C">C</option>
+                  <option value="D">D</option>
+                  <option value="E">E</option>
+                  <option value="F">F</option>
+                </select>
+              </label>
+            </div>
+            <p id="courseError" class="form-error" hidden></p>
+            <button type="submit" class="btn-primary btn-full">Add Subject</button>
+          </form>
+
+          <div class="list-column">
+            <div class="list-toolbar">
+              <h2>Current Semester Subjects</h2>
+              <div class="toolbar-actions">
+                <button type="button" id="clearCoursesBtn" class="btn-ghost">Clear All</button>
+                <button type="button" id="calcSgpaBtn" class="btn-primary btn-compact">Calculate SGPA</button>
+              </div>
+            </div>
+
+            <section id="coursesList" class="subjects-list"></section>
+
+            <!-- SGPA RESULT & CGPA DECISION -->
+            <section id="sgpaResultPanel" class="panel result-panel" hidden>
+              <div class="sgpa-summary-row">
+                <div>
+                  <p class="result-kicker">Current Semester Result</p>
+                  <div class="result-figure mono" id="sgpaValue">0.00</div>
+                </div>
+                <div class="sgpa-stats">
+                  <div>
+                    <span>Total Credits</span>
+                    <strong id="totalCreditsValue" class="mono">0</strong>
+                  </div>
+                  <div>
+                    <span>Total Grade Points</span>
+                    <strong id="totalPointsValue" class="mono">0</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cgpa-prompt-box">
+                <p class="cgpa-prompt-question">Do you want CGPA too?</p>
+                <div class="cgpa-choice-actions" role="group" aria-label="Calculate CGPA option">
+                  <button type="button" id="cgpaYesBtn" class="seg-choice">Yes</button>
+                  <button type="button" id="cgpaNoBtn" class="seg-choice">No</button>
+                </div>
+              </div>
+
+              <p id="cgpaNoMessage" class="cgpa-note" hidden>
+                All set — your current semester SGPA is saved above.
+              </p>
+
+              <div id="olderSemsSection" class="older-sems-section" hidden>
+                <div class="older-sems-header">
+                  <div>
+                    <h3>Older Semester SGPAs</h3>
+                    <p>Enter the SGPA you achieved in each previous semester.</p>
+                  </div>
+                  <button type="button" id="addOlderSemBtn" class="btn-ghost">+ Add Semester</button>
+                </div>
+
+                <div id="olderSemsList" class="older-sems-list"></div>
+                <p id="olderSemError" class="form-error" hidden></p>
+
+                <div class="older-sems-footer">
+                  <button type="button" id="calcCgpaBtn" class="btn-primary">Calculate CGPA</button>
+                  <div id="cgpaFinalBox" class="cgpa-final-box" hidden>
+                    <span>Final CGPA (Avg of <strong id="cgpaSemCount" class="mono">1</strong> sems)</span>
+                    <strong id="cgpaValue" class="mono cgpa-final-score">0.00</strong>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- PLANNER VIEW -->
+      <section id="view-planner" class="view" aria-labelledby="planner-title" hidden>
+        <div class="page-header">
+          <div>
+            <p class="page-kicker">UniTrack · Target Planner</p>
+            <h1 id="planner-title" class="page-title">Target CGPA Planner</h1>
+            <p class="page-subtitle">See the exact average SGPA you need across your remaining credits.</p>
+          </div>
+        </div>
+
+        <div class="workspace-split">
+          <form id="plannerForm" class="panel form-panel">
+            <h2>Your Numbers</h2>
+            <div class="form-grid">
+              <label>
+                Scale Maximum
+                <select id="planScale">
+                  <option value="10">10.0 Scale</option>
+                  <option value="4">4.0 Scale</option>
+                </select>
+              </label>
+              <label>
+                Current CGPA
+                <input type="number" id="planCurrentCgpa" min="0" max="10" step="0.01" value="7.80" required />
+              </label>
+              <label>
+                Completed Credits
+                <input type="number" id="planCompletedCredits" min="0" step="0.5" value="80" required />
+              </label>
+              <label>
+                Remaining Credits
+                <input type="number" id="planRemainingCredits" min="1" step="0.5" value="40" required />
+              </label>
+              <label>
+                Desired Final CGPA
+                <input type="number" id="planTargetCgpa" min="0" max="10" step="0.01" value="8.25" required />
+              </label>
+            </div>
+            <p id="plannerError" class="form-error" hidden></p>
+            <button type="submit" class="btn-primary btn-full">Calculate Required SGPA</button>
+          </form>
+
+          <div class="panel planner-result" id="plannerResult">
+            <p class="result-kicker">Projection Result</p>
+            <div class="result-figure mono" id="requiredSgpaDisplay">—</div>
+            <p class="result-summary" id="plannerMessage">Enter your completed credits, remaining credits, and target CGPA to calculate your required average.</p>
+            <div class="result-breakdown">
+              <div>
+                <span>Total Graduation Credits</span>
+                <strong id="planTotalCredits" class="mono">—</strong>
+              </div>
+              <div>
+                <span>Max Possible CGPA</span>
+                <strong id="planMaxCgpa" class="mono">—</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>UniTrack · Student Academic Companion</span>
+      <span>Data stored locally in your browser</span>
+    </footer>
   </div>
 
   <script src="app.js"></script>

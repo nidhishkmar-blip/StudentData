@@ -1,18 +1,19 @@
-# Student Attendance Tracker
+# UniTrack
 
-A lightweight, credit-based (Mon–Fri) student attendance calculator and semester projection tracker.
+**UniTrack** is a lightweight student academic hub featuring a styled home dashboard, a credit-based (Mon–Fri) Attendance Tracker, a CGPA & SGPA Calculator, and a Target CGPA Planner.
 
 ## Features
 
-- **Subject Tracking**: Add subjects with weekly credits (classes/week), classes attended, total classes held, remaining weeks in the semester, and your minimum target percentage.
-- **Immediate Status**: Shows whether you are safe—and how many consecutive classes (and weeks) you can skip—or how many consecutive classes you need to attend to recover.
-- **Semester Projection**: Calculates how many of the remaining classes you must attend and how many you can still skip by the end of the semester, or warns if the target is unreachable.
-- **Quick Updates & Persistence**: Increment attended or missed classes with one click, track overall attendance across all subjects, and save data automatically in `localStorage`.
+- **UniTrack Home Hub**: Clean overview of your overall attendance, semester SGPA, and target grade plan with quick navigation between tools.
+- **Attendance Tracker**: Add subjects with weekly credits (Mon–Fri), classes attended, total classes held, remaining weeks, and target percentage to see safe skip margins, recovery streaks, and semester projections.
+- **CGPA & SGPA Calculator**: Calculate semester SGPA and cumulative CGPA on either a 10-point or 4-point grading scale, with optional prior semester credits.
+- **Target CGPA Planner**: Calculate the exact average SGPA needed across remaining credits to reach your desired graduation CGPA.
+- **Offline Browser Persistence**: All data is saved automatically in `localStorage`—no backend server required.
 
 ## How to Run
 
 ### Option 1: Open Directly in Browser
-Open `index.html` in any web browser (or use VS Code's **Live Server** extension). No backend server is required.
+Open `index.html` in any browser (or use VS Code's **Live Server** extension).
 
 ### Option 2: Run with Node.js
 ```bash
@@ -23,7 +24,7 @@ Then open `http://localhost:3000`.
 
 ## Project Structure
 
-- `index.html` — Main page structure and subject input form
-- `app.js` — Attendance calculation logic, DOM rendering, and `localStorage` persistence
-- `styles.css` — Dark-themed responsive styling
+- `index.html` — UniTrack shell, Home hub, Attendance, CGPA, and Planner views
+- `app.js` — Client-side navigation, calculations, and `localStorage` persistence
+- `styles.css` — Responsive dark theme styling
 - `server.js` — Minimal Express static server for port 3000
