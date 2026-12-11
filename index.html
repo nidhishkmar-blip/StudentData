@@ -4,13 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Student Attendance Tracker</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta name="description" content="Credit-based (Mon–Fri) student attendance calculator and semester projection tracker." />
+  <meta property="og:title" content="Student Attendance Tracker" />
+  <meta property="og:description" content="Credit-based (Mon–Fri) student attendance calculator and semester projection tracker." />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="container">
     <header>
       <h1>Attendance Tracker</h1>
-      <p>Credit-based (Mon–Fri) calculator powered by C</p>
+      <p>Credit-based (Mon–Fri) attendance &amp; semester calculator</p>
     </header>
 
     <section class="summary-bar" id="overallSummary">
@@ -46,12 +49,13 @@
           <input type="number" id="target_pct" min="1" max="100" step="0.5" value="75" required />
         </label>
       </div>
-      <button type="submit">Calculate & Save Subject</button>
+      <p id="formError" class="form-error" hidden></p>
+      <button type="submit">Calculate &amp; Save Subject</button>
     </form>
 
     <section id="subjectsList" class="subjects-list"></section>
   </div>
 
-  <script src="script.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

@@ -77,6 +77,12 @@ input {
   font-size: 0.95rem;
 }
 
+.form-error {
+  margin: 0 0 12px;
+  color: #fca5a5;
+  font-size: 0.9rem;
+}
+
 button {
   background: #3b82f6;
   color: white;
