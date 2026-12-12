@@ -106,7 +106,7 @@ let cgpaState = safeLoad("unitrack_cgpa_v2", {
   cgpaCalculated: false,
   finalCgpa: null,
 });
-let plannerState = safeLoad("unitrack_planner", null);
+let plannerState = safeLoad("unitrack_planner_v2", null);
 
 function safeLoad(key, fallback) {
   try {
@@ -1954,48 +1954,60 @@ function renderCgpa() {
 // ==========================================
 const plannerForm = document.getElementById("plannerForm");
 const plannerErrorEl = document.getElementById("plannerError");
+const planRemainingSemsInput = document.getElementById("planRemainingSems");
+const planCompletedSemsInput = document.getElementById("planCompletedSems");
+const planCurrentCgpaInput = document.getElementById("planCurrentCgpa");
+const planTargetCgpaInput = document.getElementById("planTargetCgpa");
 const requiredSgpaDisplayEl = document.getElementById("requiredSgpaDisplay");
 const plannerMessageEl = document.getElementById("plannerMessage");
-const planTotalCreditsEl = document.getElementById("planTotalCredits");
+const planLeastCgpaEl = document.getElementById("planLeastCgpa");
 const planMaxCgpaEl = document.getElementById("planMaxCgpa");
+const planTotalSemsEl = document.getElementById("planTotalSems");
 
 function calculatePlan(input) {
-  const scale = parseFloat(input.scale);
+  const scale = 10;
+  const remainingSems = parseInt(input.remainingSems, 10);
+  const completedSems = parseInt(input.completedSems, 10);
   const currentCgpa = parseFloat(input.currentCgpa);
-  const completedCredits = parseFloat(input.completedCredits);
-  const remainingCredits = parseFloat(input.remainingCredits);
   const targetCgpa = parseFloat(input.targetCgpa);
 
   if (
-    Number.isNaN(scale) ||
+    Number.isNaN(remainingSems) ||
+    Number.isNaN(completedSems) ||
     Number.isNaN(currentCgpa) ||
-    Number.isNaN(completedCredits) ||
-    Number.isNaN(remainingCredits) ||
     Number.isNaN(targetCgpa)
   ) {
     throw new Error("Please enter valid numbers in all fields.");
   }
 
-  if (completedCredits < 0 || remainingCredits <= 0) {
-    throw new Error("Completed credits must be >= 0 and remaining credits must be > 0.");
+  if (remainingSems <= 0 || completedSems <= 0) {
+    throw new Error("Semesters left and semesters completed must both be at least 1.");
   }
 
   if (currentCgpa < 0 || currentCgpa > scale || targetCgpa < 0 || targetCgpa > scale) {
     throw new Error(`CGPA values must be between 0 and ${scale}.`);
   }
 
-  const totalCredits = completedCredits + remainingCredits;
-  const requiredPoints = targetCgpa * totalCredits - currentCgpa * completedCredits;
-  const requiredSgpa = requiredPoints / remainingCredits;
-  const maxPossibleCgpa = (currentCgpa * completedCredits + scale * remainingCredits) / totalCredits;
+  const totalSems = completedSems + remainingSems;
+  const requiredTotalSum = targetCgpa * totalSems;
+  const currentSum = currentCgpa * completedSems;
+  const neededRemainingSum = requiredTotalSum - currentSum;
+  const requiredAvg = neededRemainingSum / remainingSems;
+  const maxPossibleCgpa = (currentSum + scale * remainingSems) / totalSems;
+  const achievable = requiredAvg <= scale + 1e-9;
+  const leastPerSem = achievable ? Math.max(0, round2(requiredAvg)) : null;
 
   return {
     scale,
-    targetCgpa,
-    totalCredits,
-    requiredSgpa: round2(requiredSgpa),
+    remainingSems,
+    completedSems,
+    totalSems,
+    currentCgpa: round2(currentCgpa),
+    targetCgpa: round2(targetCgpa),
+    requiredAvg: round2(requiredAvg),
+    leastPerSem,
     maxPossibleCgpa: round2(maxPossibleCgpa),
-    achievable: requiredSgpa <= scale + 1e-9,
+    achievable,
   };
 }
 
@@ -2005,13 +2017,12 @@ plannerForm.addEventListener("submit", (e) => {
 
   try {
     plannerState = calculatePlan({
-      scale: document.getElementById("planScale").value,
-      currentCgpa: document.getElementById("planCurrentCgpa").value,
-      completedCredits: document.getElementById("planCompletedCredits").value,
-      remainingCredits: document.getElementById("planRemainingCredits").value,
-      targetCgpa: document.getElementById("planTargetCgpa").value,
+      remainingSems: planRemainingSemsInput.value,
+      completedSems: planCompletedSemsInput.value,
+      currentCgpa: planCurrentCgpaInput.value,
+      targetCgpa: planTargetCgpaInput.value,
     });
-    localStorage.setItem("unitrack_planner", JSON.stringify(plannerState));
+    localStorage.setItem("unitrack_planner_v2", JSON.stringify(plannerState));
     renderPlanner();
     renderHomeSnapshot();
   } catch (err) {
@@ -2020,20 +2031,37 @@ plannerForm.addEventListener("submit", (e) => {
 });
 
 function renderPlanner() {
-  if (!plannerState) return;
-  const p = plannerState;
-  planTotalCreditsEl.textContent = String(p.totalCredits);
-  planMaxCgpaEl.textContent = p.maxPossibleCgpa.toFixed(2);
+  if (!plannerState) {
+    if (cgpaState.cgpaCalculated && cgpaState.finalCgpa !== null) {
+      planCurrentCgpaInput.value = Number(cgpaState.finalCgpa).toFixed(2);
+      if (cgpaState.semCount) {
+        planCompletedSemsInput.value = String(cgpaState.semCount);
+      }
+    }
+    return;
+  }
 
-  if (p.requiredSgpa <= 0) {
-    requiredSgpaDisplayEl.textContent = "0.00";
-    plannerMessageEl.textContent = `You have already secured enough points to maintain ${p.targetCgpa.toFixed(2)} CGPA.`;
+  const p = plannerState;
+  planRemainingSemsInput.value = String(p.remainingSems);
+  planCompletedSemsInput.value = String(p.completedSems);
+  planCurrentCgpaInput.value = p.currentCgpa.toFixed(2);
+  planTargetCgpaInput.value = p.targetCgpa.toFixed(2);
+
+  planMaxCgpaEl.textContent = p.maxPossibleCgpa.toFixed(2);
+  planTotalSemsEl.textContent = `${p.totalSems} (${p.completedSems} + ${p.remainingSems})`;
+
+  if (p.requiredAvg <= 0) {
+    requiredSgpaDisplayEl.textContent = "0.00 / 10";
+    planLeastCgpaEl.textContent = "0.00";
+    plannerMessageEl.textContent = `You have already secured enough points to reach ${p.targetCgpa.toFixed(2)} CGPA. Even 0.00 in remaining semesters keeps you at or above your goal, and scoring 10.00 gives a maximum of ${p.maxPossibleCgpa.toFixed(2)}.`;
   } else if (p.achievable) {
-    requiredSgpaDisplayEl.textContent = `${p.requiredSgpa.toFixed(2)} / ${p.scale}`;
-    plannerMessageEl.textContent = `Average at least ${p.requiredSgpa.toFixed(2)} SGPA across your remaining credits to finish at ${p.targetCgpa.toFixed(2)} CGPA.`;
+    requiredSgpaDisplayEl.textContent = `${p.requiredAvg.toFixed(2)} / 10`;
+    planLeastCgpaEl.textContent = p.leastPerSem.toFixed(2);
+    plannerMessageEl.textContent = `To reach ${p.targetCgpa.toFixed(2)} CGPA after all ${p.totalSems} semesters, you need an average of ${p.requiredAvg.toFixed(2)} across your ${p.remainingSems} remaining ${p.remainingSems === 1 ? "semester" : "semesters"} — at least ${p.leastPerSem.toFixed(2)} per semester. Maximum achievable CGPA is ${p.maxPossibleCgpa.toFixed(2)}.`;
   } else {
-    requiredSgpaDisplayEl.textContent = `${p.requiredSgpa.toFixed(2)} (Above Max)`;
-    plannerMessageEl.textContent = `A ${p.targetCgpa.toFixed(2)} target exceeds the ${p.scale}.0 scale limit. Your highest reachable CGPA is ${p.maxPossibleCgpa.toFixed(2)}.`;
+    requiredSgpaDisplayEl.textContent = `${p.requiredAvg.toFixed(2)} (Above 10)`;
+    planLeastCgpaEl.textContent = "Not Achievable";
+    plannerMessageEl.textContent = `Reaching ${p.targetCgpa.toFixed(2)} CGPA would require averaging ${p.requiredAvg.toFixed(2)} over ${p.remainingSems} remaining ${p.remainingSems === 1 ? "semester" : "semesters"}, which exceeds the 10.00 maximum. The highest CGPA you can achieve is ${p.maxPossibleCgpa.toFixed(2)}.`;
   }
 }
 
@@ -2070,9 +2098,9 @@ function renderHomeSnapshot() {
 
   if (plannerState) {
     homeTargetStatus.textContent = plannerState.achievable
-      ? `${Math.max(0, plannerState.requiredSgpa).toFixed(2)} SGPA`
+      ? `${Math.max(0, plannerState.requiredAvg).toFixed(2)} / sem`
       : `Max ${plannerState.maxPossibleCgpa.toFixed(2)}`;
-    homeTargetDetail.textContent = `Target ${plannerState.targetCgpa.toFixed(2)} CGPA`;
+    homeTargetDetail.textContent = `Target ${plannerState.targetCgpa.toFixed(2)} CGPA (${plannerState.remainingSems} sems left)`;
   } else {
     homeTargetStatus.textContent = "—";
     homeTargetDetail.textContent = "Set a target in Planner";

@@ -116,12 +116,12 @@
 
             <article class="tool-card">
               <div class="tool-index mono">03</div>
-              <h3>Target Grade Planner</h3>
-              <p>Find the exact SGPA you need across remaining credits to lift your cumulative CGPA to your goal before graduation.</p>
+              <h3>Target CGPA Planner</h3>
+              <p>Enter how many semesters are left, your current CGPA, and your desired final CGPA to find the required average across remaining semesters and your max achievable CGPA.</p>
               <div class="tool-meta">
-                <span>What-if projection</span>
+                <span>Remaining semesters</span>
                 <span aria-hidden="true">·</span>
-                <span>Feasibility check</span>
+                <span>Min &amp; max projection</span>
               </div>
               <button type="button" class="tool-link" data-go="planner">
                 Launch Planner
@@ -421,54 +421,51 @@
           <div>
             <p class="page-kicker">UniTrack · Target Planner</p>
             <h1 id="planner-title" class="page-title">Target CGPA Planner</h1>
-            <p class="page-subtitle">See the exact average SGPA you need across your remaining credits.</p>
+            <p class="page-subtitle">See the average CGPA you need across remaining semesters, the least required in all remaining semesters, and the maximum CGPA achievable.</p>
           </div>
         </div>
 
         <div class="workspace-split">
           <form id="plannerForm" class="panel form-panel">
-            <h2>Your Numbers</h2>
+            <h2>Your Semester Plan</h2>
             <div class="form-grid">
               <label>
-                Scale Maximum
-                <select id="planScale">
-                  <option value="10">10.0 Scale</option>
-                  <option value="4">4.0 Scale</option>
-                </select>
+                Semesters Left in Course
+                <input type="number" id="planRemainingSems" min="1" max="16" step="1" value="4" required />
+              </label>
+              <label>
+                Semesters Completed So Far
+                <input type="number" id="planCompletedSems" min="1" max="16" step="1" value="4" required />
               </label>
               <label>
                 Current CGPA
                 <input type="number" id="planCurrentCgpa" min="0" max="10" step="0.01" value="7.80" required />
               </label>
               <label>
-                Completed Credits
-                <input type="number" id="planCompletedCredits" min="0" step="0.5" value="80" required />
-              </label>
-              <label>
-                Remaining Credits
-                <input type="number" id="planRemainingCredits" min="1" step="0.5" value="40" required />
-              </label>
-              <label>
-                Desired Final CGPA
+                Desired Final CGPA (After All Semesters)
                 <input type="number" id="planTargetCgpa" min="0" max="10" step="0.01" value="8.25" required />
               </label>
             </div>
             <p id="plannerError" class="form-error" hidden></p>
-            <button type="submit" class="btn-primary btn-full">Calculate Required SGPA</button>
+            <button type="submit" class="btn-primary btn-full">Calculate Target Plan</button>
           </form>
 
           <div class="panel planner-result" id="plannerResult">
-            <p class="result-kicker">Projection Result</p>
+            <p class="result-kicker">Required Average in Remaining Semesters</p>
             <div class="result-figure mono" id="requiredSgpaDisplay">—</div>
-            <p class="result-summary" id="plannerMessage">Enter your completed credits, remaining credits, and target CGPA to calculate your required average.</p>
+            <p class="result-summary" id="plannerMessage">Enter your remaining semesters, completed semesters, current CGPA, and desired final CGPA to see your plan.</p>
             <div class="result-breakdown">
               <div>
-                <span>Total Graduation Credits</span>
-                <strong id="planTotalCredits" class="mono">—</strong>
+                <span>Least CGPA Needed (All Remaining Sems)</span>
+                <strong id="planLeastCgpa" class="mono">—</strong>
               </div>
               <div>
-                <span>Max Possible CGPA</span>
+                <span>Maximum Achievable CGPA</span>
                 <strong id="planMaxCgpa" class="mono">—</strong>
+              </div>
+              <div>
+                <span>Total Course Semesters</span>
+                <strong id="planTotalSems" class="mono">—</strong>
               </div>
             </div>
           </div>
