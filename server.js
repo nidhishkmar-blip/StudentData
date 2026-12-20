@@ -25,6 +25,8 @@ app.get("/styles.css", (_req, res) => {
   res.sendFile(path.join(__dirname, "styles.css"));
 });
 
+app.use("/src/assets/images", express.static(path.join(__dirname, "src/assets/images")));
+
 app.listen(PORT, HOST, () => {
   console.log(`Serving at http://${HOST}:${PORT}`);
 });

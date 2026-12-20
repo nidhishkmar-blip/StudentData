@@ -22,6 +22,7 @@
         <a href="#attendance" class="nav-link" data-nav="attendance">Attendance</a>
         <a href="#cgpa" class="nav-link" data-nav="cgpa">CGPA</a>
         <a href="#planner" class="nav-link" data-nav="planner">Planner</a>
+        <a href="#outlets" class="nav-link" data-nav="outlets">Outlets</a>
       </nav>
 
       <div class="topbar-cta">
@@ -125,6 +126,23 @@
               </div>
               <button type="button" class="tool-link" data-go="planner">
                 Launch Planner
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </article>
+
+            <article class="tool-card">
+              <div class="tool-index mono">04</div>
+              <h3>Campus Outlets</h3>
+              <p>Quick visual directory of MUJ Store eateries, cafes, dessert spots, and essentials with one-tap call and copy buttons.</p>
+              <div class="tool-meta">
+                <span>29 campus outlets</span>
+                <span aria-hidden="true">·</span>
+                <span>Organized by category</span>
+              </div>
+              <button type="button" class="tool-link" data-go="outlets">
+                Browse Outlets
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
@@ -470,6 +488,47 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- OUTLETS VIEW -->
+      <section id="view-outlets" class="view" aria-labelledby="outlets-title" hidden>
+        <div class="page-header">
+          <div>
+            <p class="page-kicker">UniTrack · MUJ Store</p>
+            <h1 id="outlets-title" class="page-title">Campus Outlets</h1>
+            <p class="page-subtitle">Organized visual directory of food outlets, cafes, desserts, and campus stores with direct call numbers.</p>
+          </div>
+          <div class="summary-strip">
+            <div class="summary-metric">
+              <span class="metric-label">Total Outlets</span>
+              <strong id="outletsTotalCount" class="metric-value mono">29</strong>
+            </div>
+            <div class="summary-divider" aria-hidden="true"></div>
+            <div class="summary-metric">
+              <span class="metric-label">Categories</span>
+              <strong id="outletsCatCount" class="metric-value mono">6</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="outlets-controls">
+          <div class="outlets-search-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M10.5 10.5L13.5 13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <input
+              type="search"
+              id="outletSearchInput"
+              class="outlet-search-input"
+              placeholder="Search outlet name, item, or phone number..."
+              aria-label="Search campus outlets"
+            />
+          </div>
+          <div id="outletFilterBar" class="outlet-filter-bar" role="tablist" aria-label="Filter outlets by category"></div>
+        </div>
+
+        <div id="outletsContainer" class="outlets-container"></div>
       </section>
     </main>
 

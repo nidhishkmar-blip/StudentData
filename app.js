@@ -149,6 +149,7 @@ const views = {
   attendance: document.getElementById("view-attendance"),
   cgpa: document.getElementById("view-cgpa"),
   planner: document.getElementById("view-planner"),
+  outlets: document.getElementById("view-outlets"),
 };
 
 function navigateTo(viewName) {
@@ -2108,6 +2109,341 @@ function renderHomeSnapshot() {
 }
 
 // ==========================================
+// CAMPUS OUTLETS (MUJ STORE)
+// ==========================================
+const OUTLET_CATEGORIES = [
+  {
+    id: "meals",
+    label: "Meals & North Indian",
+    shortLabel: "Meals",
+    description: "Thalis, curries, tandoori grills, kebabs, and homestyle campus plates.",
+    image: "src/assets/images/outlet_north_indian_1797777526541.jpg",
+  },
+  {
+    id: "fastfood",
+    label: "Pizza, Burgers & Subs",
+    shortLabel: "Fast Food",
+    description: "Wood-fired pizzas, smash burgers, toasted subs, and quick bites.",
+    image: "src/assets/images/outlet_fast_food_1797777528330.jpg",
+  },
+  {
+    id: "cafes",
+    label: "Cafes, Tea & Shakes",
+    shortLabel: "Cafes & Tea",
+    description: "Hot chai, espresso brews, cold coffees, and chill campus hangouts.",
+    image: "src/assets/images/outlet_cafes_drinks_1797777526216.jpg",
+  },
+  {
+    id: "chinese",
+    label: "Chinese & Street Food",
+    shortLabel: "Chinese & Street",
+    description: "Steaming momos, wok-tossed noodles, and tangy evening chaat.",
+    image: "src/assets/images/outlet_chinese_street_1797777527893.jpg",
+  },
+  {
+    id: "desserts",
+    label: "Desserts, Sweets & Ice Cream",
+    shortLabel: "Desserts",
+    description: "Fresh waffles, scoops, sundaes, and classic Indian mithai.",
+    image: "src/assets/images/outlet_desserts_sweets_1797777528140.jpg",
+  },
+  {
+    id: "store",
+    label: "Stores & Dairy",
+    shortLabel: "Stores & Dairy",
+    description: "Daily essentials, hostel groceries, fresh milk, and dairy products.",
+    image: "src/assets/images/outlet_store_dairy_1797777528442.jpg",
+  },
+];
+
+const MUJ_OUTLETS = [
+  // Meals & North Indian (11)
+  { name: "Mini Meals", category: "meals", tag: "Quick thalis & bowls", icon: "thali", phones: ["8112257659"] },
+  { name: "Punjabi Tadka", category: "meals", tag: "North Indian curries", icon: "curry", phones: ["9001283566"] },
+  { name: "Lotus", category: "meals", tag: "Indian dining", icon: "lotus", phones: ["8290270991"] },
+  { name: "Zaika", category: "meals", tag: "Flavored meals & breads", icon: "curry", phones: ["8290682994"] },
+  { name: "Bade Miya", category: "meals", tag: "Rolls & Mughlai", icon: "kebab", phones: ["9166992102"] },
+  { name: "Soya Chaap Corner", category: "meals", tag: "Soya chaap & tikkas", icon: "chaap", phones: ["8290272417"] },
+  { name: "Crazy Chef", category: "meals", tag: "Multi-cuisine plates", icon: "chef", phones: ["9521099336"] },
+  { name: "Kebab Nation", category: "meals", tag: "Charcoal kebabs", icon: "kebab", phones: ["8306119872"] },
+  { name: "Let's Go Live", category: "meals", tag: "Live counter meals", icon: "grill", phones: ["7340588261"] },
+  { name: "Tandoor", category: "meals", tag: "Tandoori & naan", icon: "tandoor", phones: ["8619466778"] },
+  { name: "Aladeen", category: "meals", tag: "Wraps & grill specials", icon: "lamp", phones: ["9116696972"] },
+
+  // Pizza, Burgers & Subs (5)
+  { name: "Italian Oven", category: "fastfood", tag: "Pasta & oven pizza", icon: "pizza", phones: ["8905464595", "8079063300"] },
+  { name: "Stardom", category: "fastfood", tag: "Fast food & snacks", icon: "star", phones: ["9928884373"] },
+  { name: "Pizza Bakers", category: "fastfood", tag: "Fresh baked pizzas", icon: "pizza", phones: ["7300042775"] },
+  { name: "Burger Farm", category: "fastfood", tag: "Burgers & crispy fries", icon: "burger", phones: ["7300004401"] },
+  { name: "Subway", category: "fastfood", tag: "Toasted subs & salads", icon: "sub", phones: ["7742306976"] },
+
+  // Cafes, Tea & Shakes (5)
+  { name: "Dialog Cafe", category: "cafes", tag: "Coffee & cafe bites", icon: "coffee", phones: ["9660344966"] },
+  { name: "Tea Tradition", category: "cafes", tag: "Chai & hot brews", icon: "chai", phones: ["7737723632", "8690779004"] },
+  { name: "Nescafe", category: "cafes", tag: "Coffee & quick maggi", icon: "coffee", phones: ["8233445723"] },
+  { name: "Chilling Point", category: "cafes", tag: "Cold drinks & shakes", icon: "chill", phones: ["8005571405"] },
+  { name: "Zero Degree Cafe", category: "cafes", tag: "Iced coffee & coolers", icon: "snowflake", phones: ["8233673311"] },
+
+  // Chinese & Street Food (3)
+  { name: "China Town", category: "chinese", tag: "Noodles & Manchurian", icon: "noodles", phones: ["9571645721"] },
+  { name: "Momos Street", category: "chinese", tag: "Steamed & fried momos", icon: "momos", phones: ["8319941006"] },
+  { name: "Chatkara", category: "chinese", tag: "Chaat & spicy snacks", icon: "chaat", phones: ["8905962406"] },
+
+  // Desserts, Sweets & Ice Cream (3)
+  { name: "Dev Sweets", category: "desserts", tag: "Mithai & namkeen", icon: "sweets", phones: ["9358387779"] },
+  { name: "Havmor", category: "desserts", tag: "Ice cream & sundaes", icon: "icecream", phones: ["8058255863"] },
+  { name: "Waffle n Fresh", category: "desserts", tag: "Belgian waffles", icon: "waffle", phones: ["7597538430"] },
+
+  // Stores & Dairy (2)
+  { name: "Saras", category: "store", tag: "Fresh milk & dairy", icon: "dairy", phones: ["7734930277"] },
+  { name: "Sanchay Departmental Store", category: "store", tag: "Groceries & essentials", icon: "store", phones: ["8769806802"] },
+];
+
+const OUTLET_ICONS = {
+  thali: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="16" cy="17" r="10"/><circle cx="12.5" cy="14" r="2.2"/><circle cx="19.5" cy="14" r="2.2"/><circle cx="16" cy="20.5" r="2.4"/><path d="M5 10h22"/></svg>`,
+  curry: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16h20a10 10 0 0 1-20 0Z"/><path d="M4 16h24"/><path d="M12 12c0-2 1.5-2.5 1.5-4.5"/><path d="M16 11c0-2 1.5-2.5 1.5-4.5"/><path d="M20 12c0-2 1.5-2.5 1.5-4.5"/></svg>`,
+  lotus: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 6c-3 4.2-3 9.2 0 13.5 3-4.3 3-9.3 0-13.5Z"/><path d="M16 19.5c-4.5-1.2-7.8-4.2-9.5-8.5 4.2.5 7.4 2.5 9.5 6"/><path d="M16 19.5c4.5-1.2 7.8-4.2 9.5-8.5-4.2.5-7.4 2.5-9.5 6"/><path d="M6 23c3.5 1.8 6.8 2.5 10 2.5s6.5-.7 10-2.5"/></svg>`,
+  kebab: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 26 26 6"/><rect x="10.5" y="13.5" width="5" height="5" rx="1.4" transform="rotate(-45 10.5 13.5)"/><rect x="15.5" y="8.5" width="5" height="5" rx="1.4" transform="rotate(-45 15.5 8.5)"/><circle cx="11" cy="21" r="2.2"/></svg>`,
+  chaap: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 27V19"/><rect x="11" y="5" width="10" height="14" rx="5"/><path d="M11 10h10M11 14h10"/></svg>`,
+  chef: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17a4.5 4.5 0 0 1 1-8.8 5 5 0 0 1 12 0A4.5 4.5 0 0 1 23 17v7H9v-7Z"/><path d="M9 21h14"/></svg>`,
+  grill: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15h18a9 9 0 0 1-18 0Z"/><path d="M11 23l-2 4M21 23l2 4M16 24v3"/><path d="M12 11c0-1.8 1-2.5 1-4M16 11c0-1.8 1-2.5 1-4M20 11c0-1.8 1-2.5 1-4"/></svg>`,
+  tandoor: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5c4 4.5 7 8 7 12.5a7 7 0 1 1-14 0C9 13 12 9.5 16 5Z"/><path d="M16 13c2 2.2 3 3.7 3 5.5a3 3 0 0 1-6 0c0-1.8 1-3.3 3-5.5Z"/></svg>`,
+  lamp: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 24h8"/><path d="M16 21v3"/><path d="M8 17c2.5 3.5 5 4 8 4s6.5-1.5 9-6l-4-2H10l-4-3 2 7Z"/><path d="M16 13c0-2.5 2-4 2-6"/></svg>`,
+  pizza: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5 27 25a19 19 0 0 1-22 0L16 5Z"/><path d="M7.5 21.5a14 14 0 0 0 17 0"/><circle cx="15" cy="14" r="1.4"/><circle cx="19" cy="18.5" r="1.4"/><circle cx="12.5" cy="19.5" r="1.2"/></svg>`,
+  burger: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14a10 8 0 0 1 20 0H6Z"/><path d="M5 18h22"/><path d="M6 21.5h20a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 6 21.5Z"/><circle cx="12" cy="10" r=".7" fill="currentColor"/><circle cx="16" cy="9" r=".7" fill="currentColor"/><circle cx="20" cy="10.5" r=".7" fill="currentColor"/></svg>`,
+  sub: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="24" height="12" rx="6"/><path d="M4 16h24"/><path d="M9 14c1.2 1 2.4-1 3.6 0s2.4-1 3.6 0 2.4-1 3.6 0 2.4-1 3.6 0"/></svg>`,
+  star: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 5.5 3.1 6.4 7 .9-5.1 4.9 1.3 6.9L16 21.2l-6.3 3.4 1.3-6.9-5.1-4.9 7-.9L16 5.5Z"/></svg>`,
+  coffee: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 13h14v7a7 7 0 0 1-14 0v-7Z"/><path d="M21 15h2.5a2.5 2.5 0 0 1 0 5H21"/><path d="M11 9c0-1.5 1.2-2 1.2-3.5M16 9c0-1.5 1.2-2 1.2-3.5"/></svg>`,
+  chai: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12h14l-2 13H11L9 12Z"/><path d="M10.5 17.5h11"/><path d="M13 8.5c0-1.4 1-2 1-3.5M18 8.5c0-1.4 1-2 1-3.5"/></svg>`,
+  chill: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11h12l-1.8 14h-8.4L10 11Z"/><path d="M8 11h16"/><path d="M17 11l3-6h3"/><circle cx="14.5" cy="18" r="1.6"/></svg>`,
+  snowflake: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11"/><path d="m13.5 7.5 2.5 2.5 2.5-2.5M13.5 24.5 16 22l2.5 2.5"/></svg>`,
+  noodles: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16h20a10 10 0 0 1-20 0Z"/><path d="M11 16c0-4 2-6 5-6s5 2 5 6"/><path d="M14 6 24 12M11 8l10 6"/></svg>`,
+  momos: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21a10 9 0 0 1 20 0c0 2-2 3-10 3s-10-1-10-3Z"/><path d="M16 12c-1.5 2.2-2.2 4.5-2.2 7M16 12c1.5 2.2 2.2 4.5 2.2 7"/><path d="M16 11v2"/><path d="M11 14.5c-.5 1.8-.5 3.6 0 5.5M21 14.5c.5 1.8.5 3.6 0 5.5"/></svg>`,
+  chaat: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h20a9 9 0 0 1-9 8h-2a9 9 0 0 1-9-8Z"/><circle cx="12.5" cy="14" r="2.2"/><circle cx="19" cy="13.5" r="2.2"/><circle cx="16" cy="11.5" r="1.8"/></svg>`,
+  sweets: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7 25 16l-9 9-9-9 9-9Z"/><path d="M16 11.5 20.5 16 16 20.5 11.5 16 16 11.5Z"/></svg>`,
+  icecream: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 15 5 12 5-12H11Z"/><path d="M10.5 15a5.5 5.5 0 0 1 11 0"/><path d="M13 9.5a3.5 3.5 0 0 1 6.5-1"/></svg>`,
+  waffle: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="18" height="18" rx="4"/><path d="M7 13h18M7 19h18M13 7v18M19 7v18"/></svg>`,
+  dairy: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6h6v4l3 5v10a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V15l3-5V6Z"/><path d="M12 6h8M10 18h12"/></svg>`,
+  store: `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12h18l-2 13H9L7 12Z"/><path d="M12 12a4 4 0 0 1 8 0"/><path d="M12 17h8"/></svg>`,
+};
+
+const outletSearchInput = document.getElementById("outletSearchInput");
+const outletFilterBarEl = document.getElementById("outletFilterBar");
+const outletsContainerEl = document.getElementById("outletsContainer");
+const outletsTotalCountEl = document.getElementById("outletsTotalCount");
+const outletsCatCountEl = document.getElementById("outletsCatCount");
+
+let activeOutletCategory = "all";
+let outletSearchQuery = "";
+
+function formatPhoneDisplay(num) {
+  const digits = String(num).replace(/\D/g, "");
+  if (digits.length === 10) {
+    return `${digits.slice(0, 5)} ${digits.slice(5)}`;
+  }
+  return digits;
+}
+
+async function copyPhoneNumber(phone, btnEl) {
+  let ok = false;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(phone);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+  }
+  if (!ok) {
+    const temp = document.createElement("textarea");
+    temp.value = phone;
+    temp.setAttribute("readonly", "");
+    temp.style.position = "fixed";
+    temp.style.opacity = "0";
+    document.body.appendChild(temp);
+    temp.select();
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    document.body.removeChild(temp);
+  }
+  if (ok && btnEl) {
+    const originalText = btnEl.textContent;
+    btnEl.textContent = "Copied";
+    btnEl.classList.add("copied");
+    setTimeout(() => {
+      btnEl.textContent = originalText;
+      btnEl.classList.remove("copied");
+    }, 1500);
+  }
+}
+
+function renderOutletFilters() {
+  if (!outletFilterBarEl) return;
+  outletFilterBarEl.innerHTML = "";
+
+  const allBtn = document.createElement("button");
+  allBtn.type = "button";
+  allBtn.role = "tab";
+  allBtn.className = `outlet-filter-btn${activeOutletCategory === "all" ? " active" : ""}`;
+  allBtn.dataset.outletFilter = "all";
+  allBtn.setAttribute("aria-selected", String(activeOutletCategory === "all"));
+  allBtn.textContent = `All (${MUJ_OUTLETS.length})`;
+  outletFilterBarEl.appendChild(allBtn);
+
+  OUTLET_CATEGORIES.forEach((cat) => {
+    const count = MUJ_OUTLETS.filter((o) => o.category === cat.id).length;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.role = "tab";
+    const isActive = activeOutletCategory === cat.id;
+    btn.className = `outlet-filter-btn${isActive ? " active" : ""}`;
+    btn.dataset.outletFilter = cat.id;
+    btn.setAttribute("aria-selected", String(isActive));
+    btn.textContent = `${cat.shortLabel} (${count})`;
+    outletFilterBarEl.appendChild(btn);
+  });
+}
+
+function renderOutlets() {
+  if (!outletsContainerEl) return;
+  if (outletsTotalCountEl) outletsTotalCountEl.textContent = String(MUJ_OUTLETS.length);
+  if (outletsCatCountEl) outletsCatCountEl.textContent = String(OUTLET_CATEGORIES.length);
+
+  renderOutletFilters();
+  const query = outletSearchQuery.trim().toLowerCase();
+
+  const matchingCategories = OUTLET_CATEGORIES.filter((cat) => {
+    if (activeOutletCategory !== "all" && cat.id !== activeOutletCategory) return false;
+    return MUJ_OUTLETS.some((o) => {
+      if (o.category !== cat.id) return false;
+      if (!query) return true;
+      return (
+        o.name.toLowerCase().includes(query) ||
+        o.tag.toLowerCase().includes(query) ||
+        cat.label.toLowerCase().includes(query) ||
+        o.phones.some((p) => p.includes(query.replace(/\s+/g, "")))
+      );
+    });
+  });
+
+  if (matchingCategories.length === 0) {
+    outletsContainerEl.innerHTML = `
+      <div class="empty-state">
+        <h3>No outlets match "${escapeHtml(outletSearchQuery.trim())}"</h3>
+        <p>Try searching another name, category, or phone number.</p>
+        <div style="margin-top: 16px;">
+          <button type="button" class="btn-secondary btn-compact" id="resetOutletSearchBtn">Reset Filters</button>
+        </div>
+      </div>
+    `;
+    const resetBtn = document.getElementById("resetOutletSearchBtn");
+    if (resetBtn) {
+      resetBtn.addEventListener("click", () => {
+        activeOutletCategory = "all";
+        outletSearchQuery = "";
+        if (outletSearchInput) outletSearchInput.value = "";
+        renderOutlets();
+      });
+    }
+    return;
+  }
+
+  outletsContainerEl.innerHTML = matchingCategories
+    .map((cat) => {
+      const items = MUJ_OUTLETS.filter((o) => {
+        if (o.category !== cat.id) return false;
+        if (!query) return true;
+        return (
+          o.name.toLowerCase().includes(query) ||
+          o.tag.toLowerCase().includes(query) ||
+          cat.label.toLowerCase().includes(query) ||
+          o.phones.some((p) => p.includes(query.replace(/\s+/g, "")))
+        );
+      });
+
+      const cardsHtml = items
+        .map((outlet) => {
+          const svg = OUTLET_ICONS[outlet.icon] || OUTLET_ICONS.store;
+          const phonesHtml = outlet.phones
+            .map(
+              (num) => `
+              <div class="outlet-phone-row">
+                <span class="outlet-phone-num mono">${escapeHtml(formatPhoneDisplay(num))}</span>
+                <div class="outlet-phone-actions">
+                  <a href="tel:${escapeHtml(num)}" class="btn-phone btn-call" aria-label="Call ${escapeHtml(outlet.name)} at ${escapeHtml(num)}">Call</a>
+                  <button type="button" class="btn-phone btn-copy" data-copy-phone="${escapeHtml(num)}" aria-label="Copy ${escapeHtml(outlet.name)} phone number">Copy</button>
+                </div>
+              </div>`
+            )
+            .join("");
+
+          return `
+            <article class="outlet-card">
+              <div class="outlet-card-head">
+                <div class="outlet-pictorial" data-tone="${escapeHtml(outlet.category)}">${svg}</div>
+                <div class="outlet-identity">
+                  <h3 class="outlet-name">${escapeHtml(outlet.name)}</h3>
+                  <span class="outlet-meta">${escapeHtml(outlet.tag)}</span>
+                </div>
+              </div>
+              <div class="outlet-phones">${phonesHtml}</div>
+            </article>
+          `;
+        })
+        .join("");
+
+      return `
+        <section class="outlet-category-section" aria-labelledby="cat-${escapeHtml(cat.id)}">
+          <div class="category-banner">
+            <img
+              src="${escapeHtml(cat.image)}"
+              alt="${escapeHtml(cat.label)} campus food outlets"
+              class="category-banner-img"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            />
+            <div class="category-banner-scrim" aria-hidden="true"></div>
+            <div class="category-banner-content">
+              <span class="category-meta">MUJ Store · ${items.length} ${items.length === 1 ? "outlet" : "outlets"}</span>
+              <h2 id="cat-${escapeHtml(cat.id)}" class="category-title">${escapeHtml(cat.label)}</h2>
+              <p class="category-desc">${escapeHtml(cat.description)}</p>
+            </div>
+          </div>
+          <div class="outlets-grid">${cardsHtml}</div>
+        </section>
+      `;
+    })
+    .join("");
+}
+
+if (outletFilterBarEl) {
+  outletFilterBarEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-outlet-filter]");
+    if (!btn) return;
+    activeOutletCategory = btn.dataset.outletFilter;
+    renderOutlets();
+  });
+}
+
+if (outletSearchInput) {
+  outletSearchInput.addEventListener("input", () => {
+    outletSearchQuery = outletSearchInput.value;
+    renderOutlets();
+  });
+}
+
+if (outletsContainerEl) {
+  outletsContainerEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-copy-phone]");
+    if (!btn) return;
+    copyPhoneNumber(btn.dataset.copyPhone, btn);
+  });
+}
+
+// ==========================================
 // INITIALIZATION
 // ==========================================
 updateAttendanceClock();
@@ -2120,6 +2456,7 @@ if (calendarState.active) {
 renderAttendance();
 renderCgpa();
 renderPlanner();
+renderOutlets();
 renderHomeSnapshot();
 
 const initialHash = window.location.hash.replace("#", "");
