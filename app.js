@@ -107,6 +107,21 @@ let cgpaState = safeLoad("unitrack_cgpa_v2", {
   finalCgpa: null,
 });
 let plannerState = safeLoad("unitrack_planner_v2", null);
+let timetableState = safeLoad("unitrack_timetable_v1", {
+  slots: [], // [{ id, day: 1..5, subjectName, startTime, endTime, room }]
+  marks: {}, // { "YYYY-MM-DD": { [slotId]: "present" | "absent" } }
+});
+if (!Array.isArray(timetableState.slots)) timetableState.slots = [];
+if (!timetableState.marks || typeof timetableState.marks !== "object") timetableState.marks = {};
+
+let outletPrefs = safeLoad("unitrack_outlet_prefs_v1", {
+  favorites: [],
+  details: {}, // { [key]: { hours, location } }
+  customOutlets: [], // [{ id, name, category, tag, icon, phones, hours, location }]
+});
+if (!Array.isArray(outletPrefs.favorites)) outletPrefs.favorites = [];
+if (!outletPrefs.details || typeof outletPrefs.details !== "object") outletPrefs.details = {};
+if (!Array.isArray(outletPrefs.customOutlets)) outletPrefs.customOutlets = [];
 
 function safeLoad(key, fallback) {
   try {
@@ -182,6 +197,9 @@ document.addEventListener("click", (e) => {
   if (goEl) {
     e.preventDefault();
     navigateTo(goEl.dataset.go);
+    if (goEl.dataset.go === "attendance" && goEl.dataset.goTab) {
+      switchAttendanceTab(goEl.dataset.goTab);
+    }
   }
 });
 
@@ -1421,6 +1439,7 @@ function removeSubject(index) {
 function saveSubjectsAndRender() {
   localStorage.setItem("subjects", JSON.stringify(subjects));
   renderAttendance();
+  renderTimetable();
   renderHomeSnapshot();
 }
 
@@ -2232,9 +2251,68 @@ const outletFilterBarEl = document.getElementById("outletFilterBar");
 const outletsContainerEl = document.getElementById("outletsContainer");
 const outletsTotalCountEl = document.getElementById("outletsTotalCount");
 const outletsCatCountEl = document.getElementById("outletsCatCount");
+const toggleAddOutletBtn = document.getElementById("toggleAddOutletBtn");
+const addOutletForm = document.getElementById("addOutletForm");
+const newOutletNameInput = document.getElementById("newOutletName");
+const newOutletCategorySelect = document.getElementById("newOutletCategory");
+const newOutletPhonesInput = document.getElementById("newOutletPhones");
+const newOutletTagInput = document.getElementById("newOutletTag");
+const newOutletHoursInput = document.getElementById("newOutletHours");
+const newOutletLocationInput = document.getElementById("newOutletLocation");
+const addOutletErrorEl = document.getElementById("addOutletError");
+const cancelAddOutletBtn = document.getElementById("cancelAddOutletBtn");
 
 let activeOutletCategory = "all";
 let outletSearchQuery = "";
+let editingOutletKey = null;
+
+function saveOutletPrefs() {
+  localStorage.setItem("unitrack_outlet_prefs_v1", JSON.stringify(outletPrefs));
+}
+
+function getCategoryDefaultIcon(catId) {
+  const map = {
+    meals: "curry",
+    fastfood: "pizza",
+    cafes: "coffee",
+    chinese: "noodles",
+    desserts: "waffle",
+    store: "store",
+  };
+  return map[catId] || "store";
+}
+
+function getAllOutlets() {
+  const builtIn = MUJ_OUTLETS.map((o) => {
+    const key = `builtin:${o.name}`;
+    const extra = outletPrefs.details[key] || {};
+    return {
+      ...o,
+      key,
+      isCustom: false,
+      hours: extra.hours || "",
+      location: extra.location || "",
+      pinned: outletPrefs.favorites.includes(key),
+    };
+  });
+
+  const custom = outletPrefs.customOutlets.map((o) => {
+    const key = `custom:${o.id}`;
+    const extra = outletPrefs.details[key] || {};
+    return {
+      ...o,
+      key,
+      isCustom: true,
+      icon: o.icon || getCategoryDefaultIcon(o.category),
+      tag: o.tag || "Campus outlet",
+      hours: extra.hours !== undefined ? extra.hours : (o.hours || ""),
+      location: extra.location !== undefined ? extra.location : (o.location || ""),
+      pinned: outletPrefs.favorites.includes(key),
+    };
+  });
+
+  return [...builtIn, ...custom];
+}
 
 function formatPhoneDisplay(num) {
   const digits = String(num).replace(/\D/g, "");
@@ -2280,60 +2358,190 @@ async function copyPhoneNumber(phone, btnEl) {
   }
 }
 
-function renderOutletFilters() {
+function populateNewOutletCategories() {
+  if (!newOutletCategorySelect) return;
+  newOutletCategorySelect.innerHTML = OUTLET_CATEGORIES.map(
+    (c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`
+  ).join("");
+}
+
+function matchesOutletQuery(outlet, catLabel, query) {
+  if (!query) return true;
+  const compactQ = query.replace(/\s+/g, "");
+  return (
+    outlet.name.toLowerCase().includes(query) ||
+    (outlet.tag || "").toLowerCase().includes(query) ||
+    (outlet.hours || "").toLowerCase().includes(query) ||
+    (outlet.location || "").toLowerCase().includes(query) ||
+    catLabel.toLowerCase().includes(query) ||
+    outlet.phones.some((p) => p.includes(compactQ))
+  );
+}
+
+function buildOutletCardHtml(outlet) {
+  const svg = OUTLET_ICONS[outlet.icon] || OUTLET_ICONS.store;
+  const phonesHtml = outlet.phones
+    .map(
+      (num) => `
+      <div class="outlet-phone-row">
+        <span class="outlet-phone-num mono">${escapeHtml(formatPhoneDisplay(num))}</span>
+        <div class="outlet-phone-actions">
+          <a href="tel:${escapeHtml(num)}" class="btn-phone btn-call" aria-label="Call ${escapeHtml(outlet.name)} at ${escapeHtml(num)}">Call</a>
+          <button type="button" class="btn-phone btn-copy" data-copy-phone="${escapeHtml(num)}" aria-label="Copy ${escapeHtml(outlet.name)} phone number">Copy</button>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  const extraParts = [outlet.hours, outlet.location].filter(Boolean);
+  const extraHtml = extraParts.length
+    ? `<div class="outlet-extra-meta">${extraParts.map((p) => `<span>${escapeHtml(p)}</span>`).join('<span aria-hidden="true">·</span>')}</div>`
+    : "";
+
+  const starSvg = outlet.pinned
+    ? `<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9-4.3-4.1 5.9-.8L12 3.5Z"/></svg>`
+    : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9-4.3-4.1 5.9-.8L12 3.5Z"/></svg>`;
+
+  const detailsFormHtml =
+    editingOutletKey === outlet.key
+      ? `
+      <form class="outlet-details-form" data-details-form="${escapeHtml(outlet.key)}">
+        <label>
+          Opening Hours
+          <input type="text" data-detail-field="hours" placeholder="e.g. 9 AM – 10 PM" value="${escapeHtml(outlet.hours)}" />
+        </label>
+        <label>
+          Location / Block
+          <input type="text" data-detail-field="location" placeholder="e.g. Old Mess, New Mess, B1 Gate" value="${escapeHtml(outlet.location)}" />
+        </label>
+        <div class="outlet-details-actions">
+          <button type="button" class="btn-ghost btn-compact" data-cancel-details="1">Cancel</button>
+          <button type="submit" class="btn-primary btn-compact">Save</button>
+        </div>
+      </form>`
+      : "";
+
+  const footerDeleteBtn = outlet.isCustom
+    ? `<button type="button" class="outlet-link-btn" data-delete-outlet="${escapeHtml(outlet.id)}">Remove</button>`
+    : "";
+
+  return `
+    <article class="outlet-card">
+      <div class="outlet-card-head">
+        <div class="outlet-pictorial" data-tone="${escapeHtml(outlet.category)}">${svg}</div>
+        <div class="outlet-identity">
+          <h3 class="outlet-name">${escapeHtml(outlet.name)}</h3>
+          <span class="outlet-meta">${escapeHtml(outlet.tag)}${outlet.isCustom ? " · Added by you" : ""}</span>
+        </div>
+        <button
+          type="button"
+          class="outlet-pin-btn${outlet.pinned ? " pinned" : ""}"
+          data-pin-outlet="${escapeHtml(outlet.key)}"
+          aria-pressed="${outlet.pinned ? "true" : "false"}"
+          aria-label="${outlet.pinned ? "Unpin" : "Pin"} ${escapeHtml(outlet.name)} to favorites"
+          title="${outlet.pinned ? "Unpin favorite" : "Pin to favorites"}"
+        >${starSvg}</button>
+      </div>
+      ${extraHtml}
+      <div class="outlet-phones">${phonesHtml}</div>
+      <div class="outlet-card-footer">
+        <button type="button" class="outlet-link-btn" data-edit-details="${escapeHtml(outlet.key)}">
+          ${extraParts.length ? "Edit hours & location" : "+ Hours & location"}
+        </button>
+        <div class="outlet-card-footer-actions">${footerDeleteBtn}</div>
+      </div>
+      ${detailsFormHtml}
+    </article>
+  `;
+}
+
+function renderOutletFilters(allOutlets) {
   if (!outletFilterBarEl) return;
   outletFilterBarEl.innerHTML = "";
 
-  const allBtn = document.createElement("button");
-  allBtn.type = "button";
-  allBtn.role = "tab";
-  allBtn.className = `outlet-filter-btn${activeOutletCategory === "all" ? " active" : ""}`;
-  allBtn.dataset.outletFilter = "all";
-  allBtn.setAttribute("aria-selected", String(activeOutletCategory === "all"));
-  allBtn.textContent = `All (${MUJ_OUTLETS.length})`;
-  outletFilterBarEl.appendChild(allBtn);
+  const favCount = allOutlets.filter((o) => o.pinned).length;
+  const tabs = [
+    { id: "all", label: `All (${allOutlets.length})` },
+    { id: "favorites", label: `Favorites (${favCount})` },
+    ...OUTLET_CATEGORIES.map((cat) => ({
+      id: cat.id,
+      label: `${cat.shortLabel} (${allOutlets.filter((o) => o.category === cat.id).length})`,
+    })),
+  ];
 
-  OUTLET_CATEGORIES.forEach((cat) => {
-    const count = MUJ_OUTLETS.filter((o) => o.category === cat.id).length;
+  tabs.forEach((t) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.role = "tab";
-    const isActive = activeOutletCategory === cat.id;
+    const isActive = activeOutletCategory === t.id;
     btn.className = `outlet-filter-btn${isActive ? " active" : ""}`;
-    btn.dataset.outletFilter = cat.id;
+    btn.dataset.outletFilter = t.id;
     btn.setAttribute("aria-selected", String(isActive));
-    btn.textContent = `${cat.shortLabel} (${count})`;
+    btn.textContent = t.label;
     outletFilterBarEl.appendChild(btn);
   });
 }
 
 function renderOutlets() {
   if (!outletsContainerEl) return;
-  if (outletsTotalCountEl) outletsTotalCountEl.textContent = String(MUJ_OUTLETS.length);
+  const allOutlets = getAllOutlets();
+  if (outletsTotalCountEl) outletsTotalCountEl.textContent = String(allOutlets.length);
   if (outletsCatCountEl) outletsCatCountEl.textContent = String(OUTLET_CATEGORIES.length);
 
-  renderOutletFilters();
+  renderOutletFilters(allOutlets);
   const query = outletSearchQuery.trim().toLowerCase();
+
+  if (activeOutletCategory === "favorites") {
+    const favItems = allOutlets.filter((o) => {
+      if (!o.pinned) return false;
+      const cat = OUTLET_CATEGORIES.find((c) => c.id === o.category);
+      return matchesOutletQuery(o, cat ? cat.label : "", query);
+    });
+
+    if (favItems.length === 0) {
+      outletsContainerEl.innerHTML = `
+        <div class="empty-state">
+          <h3>${outletPrefs.favorites.length === 0 ? "No favorite outlets pinned yet" : `No favorites match "${escapeHtml(outletSearchQuery.trim())}"`}</h3>
+          <p>Tap the star icon on any outlet card to pin your go-to spots here for fast access.</p>
+          <div style="margin-top: 16px;">
+            <button type="button" class="btn-secondary btn-compact" id="resetOutletSearchBtn">Browse All Outlets</button>
+          </div>
+        </div>
+      `;
+      const resetBtn = document.getElementById("resetOutletSearchBtn");
+      if (resetBtn) {
+        resetBtn.addEventListener("click", () => {
+          activeOutletCategory = "all";
+          outletSearchQuery = "";
+          if (outletSearchInput) outletSearchInput.value = "";
+          renderOutlets();
+        });
+      }
+      return;
+    }
+
+    outletsContainerEl.innerHTML = `
+      <section class="outlet-category-section" aria-labelledby="cat-favorites">
+        <div class="favorites-section-head">
+          <h2 id="cat-favorites">Pinned Favorites</h2>
+          <span>${favItems.length} ${favItems.length === 1 ? "outlet" : "outlets"}</span>
+        </div>
+        <div class="outlets-grid">${favItems.map(buildOutletCardHtml).join("")}</div>
+      </section>
+    `;
+    return;
+  }
 
   const matchingCategories = OUTLET_CATEGORIES.filter((cat) => {
     if (activeOutletCategory !== "all" && cat.id !== activeOutletCategory) return false;
-    return MUJ_OUTLETS.some((o) => {
-      if (o.category !== cat.id) return false;
-      if (!query) return true;
-      return (
-        o.name.toLowerCase().includes(query) ||
-        o.tag.toLowerCase().includes(query) ||
-        cat.label.toLowerCase().includes(query) ||
-        o.phones.some((p) => p.includes(query.replace(/\s+/g, "")))
-      );
-    });
+    return allOutlets.some((o) => o.category === cat.id && matchesOutletQuery(o, cat.label, query));
   });
 
   if (matchingCategories.length === 0) {
     outletsContainerEl.innerHTML = `
       <div class="empty-state">
         <h3>No outlets match "${escapeHtml(outletSearchQuery.trim())}"</h3>
-        <p>Try searching another name, category, or phone number.</p>
+        <p>Try searching another name, location, category, or phone number.</p>
         <div style="margin-top: 16px;">
           <button type="button" class="btn-secondary btn-compact" id="resetOutletSearchBtn">Reset Filters</button>
         </div>
@@ -2351,49 +2559,28 @@ function renderOutlets() {
     return;
   }
 
-  outletsContainerEl.innerHTML = matchingCategories
+  const pinnedBannerItems =
+    activeOutletCategory === "all" && !query
+      ? allOutlets.filter((o) => o.pinned)
+      : [];
+
+  const pinnedSectionHtml = pinnedBannerItems.length
+    ? `
+      <section class="outlet-category-section" aria-labelledby="cat-pinned-top">
+        <div class="favorites-section-head">
+          <h2 id="cat-pinned-top">Pinned Favorites</h2>
+          <span>${pinnedBannerItems.length} ${pinnedBannerItems.length === 1 ? "outlet" : "outlets"}</span>
+        </div>
+        <div class="outlets-grid">${pinnedBannerItems.map(buildOutletCardHtml).join("")}</div>
+      </section>
+    `
+    : "";
+
+  const categoriesHtml = matchingCategories
     .map((cat) => {
-      const items = MUJ_OUTLETS.filter((o) => {
-        if (o.category !== cat.id) return false;
-        if (!query) return true;
-        return (
-          o.name.toLowerCase().includes(query) ||
-          o.tag.toLowerCase().includes(query) ||
-          cat.label.toLowerCase().includes(query) ||
-          o.phones.some((p) => p.includes(query.replace(/\s+/g, "")))
-        );
-      });
-
-      const cardsHtml = items
-        .map((outlet) => {
-          const svg = OUTLET_ICONS[outlet.icon] || OUTLET_ICONS.store;
-          const phonesHtml = outlet.phones
-            .map(
-              (num) => `
-              <div class="outlet-phone-row">
-                <span class="outlet-phone-num mono">${escapeHtml(formatPhoneDisplay(num))}</span>
-                <div class="outlet-phone-actions">
-                  <a href="tel:${escapeHtml(num)}" class="btn-phone btn-call" aria-label="Call ${escapeHtml(outlet.name)} at ${escapeHtml(num)}">Call</a>
-                  <button type="button" class="btn-phone btn-copy" data-copy-phone="${escapeHtml(num)}" aria-label="Copy ${escapeHtml(outlet.name)} phone number">Copy</button>
-                </div>
-              </div>`
-            )
-            .join("");
-
-          return `
-            <article class="outlet-card">
-              <div class="outlet-card-head">
-                <div class="outlet-pictorial" data-tone="${escapeHtml(outlet.category)}">${svg}</div>
-                <div class="outlet-identity">
-                  <h3 class="outlet-name">${escapeHtml(outlet.name)}</h3>
-                  <span class="outlet-meta">${escapeHtml(outlet.tag)}</span>
-                </div>
-              </div>
-              <div class="outlet-phones">${phonesHtml}</div>
-            </article>
-          `;
-        })
-        .join("");
+      const items = allOutlets
+        .filter((o) => o.category === cat.id && matchesOutletQuery(o, cat.label, query))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
       return `
         <section class="outlet-category-section" aria-labelledby="cat-${escapeHtml(cat.id)}">
@@ -2412,11 +2599,73 @@ function renderOutlets() {
               <p class="category-desc">${escapeHtml(cat.description)}</p>
             </div>
           </div>
-          <div class="outlets-grid">${cardsHtml}</div>
+          <div class="outlets-grid">${items.map(buildOutletCardHtml).join("")}</div>
         </section>
       `;
     })
     .join("");
+
+  outletsContainerEl.innerHTML = pinnedSectionHtml + categoriesHtml;
+}
+
+if (toggleAddOutletBtn && addOutletForm) {
+  toggleAddOutletBtn.addEventListener("click", () => {
+    showInlineError(addOutletErrorEl, "");
+    addOutletForm.hidden = !addOutletForm.hidden;
+    if (!addOutletForm.hidden && newOutletNameInput) {
+      newOutletNameInput.focus();
+    }
+  });
+}
+
+if (cancelAddOutletBtn && addOutletForm) {
+  cancelAddOutletBtn.addEventListener("click", () => {
+    showInlineError(addOutletErrorEl, "");
+    addOutletForm.reset();
+    addOutletForm.hidden = true;
+  });
+}
+
+if (addOutletForm) {
+  addOutletForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    showInlineError(addOutletErrorEl, "");
+    const name = newOutletNameInput.value.trim();
+    const category = newOutletCategorySelect.value;
+    const rawPhones = newOutletPhonesInput.value
+      .split(/[,/]+/)
+      .map((p) => p.replace(/\D/g, ""))
+      .filter((p) => p.length >= 7 && p.length <= 15);
+    const tag = newOutletTagInput.value.trim() || "Campus outlet";
+    const hours = newOutletHoursInput.value.trim();
+    const location = newOutletLocationInput.value.trim();
+
+    if (!name) {
+      showInlineError(addOutletErrorEl, "Enter an outlet name.");
+      return;
+    }
+    if (rawPhones.length === 0) {
+      showInlineError(addOutletErrorEl, "Enter at least one valid phone number (7–15 digits).");
+      return;
+    }
+
+    const id = `out_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    outletPrefs.customOutlets.push({
+      id,
+      name,
+      category,
+      tag,
+      icon: getCategoryDefaultIcon(category),
+      phones: Array.from(new Set(rawPhones)),
+      hours,
+      location,
+    });
+    saveOutletPrefs();
+    addOutletForm.reset();
+    addOutletForm.hidden = true;
+    activeOutletCategory = "all";
+    renderOutlets();
+  });
 }
 
 if (outletFilterBarEl) {
@@ -2437,9 +2686,441 @@ if (outletSearchInput) {
 
 if (outletsContainerEl) {
   outletsContainerEl.addEventListener("click", (e) => {
-    const btn = e.target.closest("button[data-copy-phone]");
-    if (!btn) return;
-    copyPhoneNumber(btn.dataset.copyPhone, btn);
+    const copyBtn = e.target.closest("button[data-copy-phone]");
+    if (copyBtn) {
+      copyPhoneNumber(copyBtn.dataset.copyPhone, copyBtn);
+      return;
+    }
+
+    const pinBtn = e.target.closest("button[data-pin-outlet]");
+    if (pinBtn) {
+      const key = pinBtn.dataset.pinOutlet;
+      const idx = outletPrefs.favorites.indexOf(key);
+      if (idx >= 0) outletPrefs.favorites.splice(idx, 1);
+      else outletPrefs.favorites.push(key);
+      saveOutletPrefs();
+      renderOutlets();
+      return;
+    }
+
+    const editBtn = e.target.closest("button[data-edit-details]");
+    if (editBtn) {
+      const key = editBtn.dataset.editDetails;
+      editingOutletKey = editingOutletKey === key ? null : key;
+      renderOutlets();
+      return;
+    }
+
+    if (e.target.closest("button[data-cancel-details]")) {
+      editingOutletKey = null;
+      renderOutlets();
+      return;
+    }
+
+    const delBtn = e.target.closest("button[data-delete-outlet]");
+    if (delBtn) {
+      const id = delBtn.dataset.deleteOutlet;
+      const key = `custom:${id}`;
+      outletPrefs.customOutlets = outletPrefs.customOutlets.filter((o) => o.id !== id);
+      outletPrefs.favorites = outletPrefs.favorites.filter((k) => k !== key);
+      delete outletPrefs.details[key];
+      if (editingOutletKey === key) editingOutletKey = null;
+      saveOutletPrefs();
+      renderOutlets();
+    }
+  });
+
+  outletsContainerEl.addEventListener("submit", (e) => {
+    const form = e.target.closest("form[data-details-form]");
+    if (!form) return;
+    e.preventDefault();
+    const key = form.dataset.detailsForm;
+    const hours = form.querySelector('[data-detail-field="hours"]').value.trim();
+    const location = form.querySelector('[data-detail-field="location"]').value.trim();
+    if (!hours && !location) {
+      delete outletPrefs.details[key];
+    } else {
+      outletPrefs.details[key] = { hours, location };
+    }
+    editingOutletKey = null;
+    saveOutletPrefs();
+    renderOutlets();
+  });
+}
+
+// ==========================================
+// TIMETABLE & DAILY CLASSES
+// ==========================================
+const DAY_NAMES = {
+  1: "Monday",
+  2: "Tuesday",
+  3: "Wednesday",
+  4: "Thursday",
+  5: "Friday",
+};
+
+const attSubtabButtons = document.querySelectorAll("button[data-att-tab]");
+const attPanelSubjects = document.getElementById("attPanelSubjects");
+const attPanelTimetable = document.getElementById("attPanelTimetable");
+const todayDateTagEl = document.getElementById("todayDateTag");
+const todayClassesSubEl = document.getElementById("todayClassesSub");
+const todayClassesListEl = document.getElementById("todayClassesList");
+const timetableForm = document.getElementById("timetableForm");
+const ttDaySelect = document.getElementById("ttDay");
+const ttSubjectSelect = document.getElementById("ttSubjectSelect");
+const ttCustomSubjectWrap = document.getElementById("ttCustomSubjectWrap");
+const ttCustomSubjectInput = document.getElementById("ttCustomSubject");
+const ttStartTimeInput = document.getElementById("ttStartTime");
+const ttEndTimeInput = document.getElementById("ttEndTime");
+const ttRoomInput = document.getElementById("ttRoom");
+const ttErrorEl = document.getElementById("ttError");
+const clearTimetableBtn = document.getElementById("clearTimetableBtn");
+const timetableWeekGridEl = document.getElementById("timetableWeekGrid");
+const homeTodaySectionEl = document.getElementById("homeTodaySection");
+const homeTodayListEl = document.getElementById("homeTodayList");
+const homeOpenTimetableBtn = document.getElementById("homeOpenTimetableBtn");
+
+function switchAttendanceTab(tabName) {
+  const target = tabName === "timetable" ? "timetable" : "subjects";
+  if (attPanelSubjects) attPanelSubjects.hidden = target !== "subjects";
+  if (attPanelTimetable) attPanelTimetable.hidden = target !== "timetable";
+  attSubtabButtons.forEach((btn) => {
+    const isActive = btn.dataset.attTab === target;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-selected", String(isActive));
+  });
+  if (target === "timetable") {
+    renderTimetable();
+  }
+}
+
+attSubtabButtons.forEach((btn) => {
+  btn.addEventListener("click", () => switchAttendanceTab(btn.dataset.attTab));
+});
+
+if (homeOpenTimetableBtn) {
+  homeOpenTimetableBtn.addEventListener("click", () => {
+    navigateTo("attendance");
+    switchAttendanceTab("timetable");
+  });
+}
+
+function saveTimetableAndRender() {
+  localStorage.setItem("unitrack_timetable_v1", JSON.stringify(timetableState));
+  renderTimetable();
+}
+
+function formatTime12h(hhmm) {
+  if (!hhmm || !hhmm.includes(":")) return hhmm || "";
+  const [hStr, mStr] = hhmm.split(":");
+  let h = parseInt(hStr, 10);
+  const ampm = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  return `${h}:${mStr} ${ampm}`;
+}
+
+function populateTimetableSubjectSelect() {
+  if (!ttSubjectSelect) return;
+  const previous = ttSubjectSelect.value;
+  const options = subjects.map(
+    (s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`
+  );
+  options.push(`<option value="__custom__">Other / Custom class...</option>`);
+  ttSubjectSelect.innerHTML = options.join("");
+
+  if (previous && Array.from(ttSubjectSelect.options).some((o) => o.value === previous)) {
+    ttSubjectSelect.value = previous;
+  } else if (subjects.length === 0) {
+    ttSubjectSelect.value = "__custom__";
+  }
+
+  const isCustom = ttSubjectSelect.value === "__custom__";
+  if (ttCustomSubjectWrap) ttCustomSubjectWrap.hidden = !isCustom;
+  if (ttCustomSubjectInput) ttCustomSubjectInput.required = isCustom;
+}
+
+if (ttSubjectSelect) {
+  ttSubjectSelect.addEventListener("change", () => {
+    const isCustom = ttSubjectSelect.value === "__custom__";
+    if (ttCustomSubjectWrap) ttCustomSubjectWrap.hidden = !isCustom;
+    if (ttCustomSubjectInput) ttCustomSubjectInput.required = isCustom;
+  });
+}
+
+function findSubjectIndexByName(name) {
+  const target = String(name || "").trim().toLowerCase();
+  return subjects.findIndex((s) => s.name.trim().toLowerCase() === target);
+}
+
+function applyTimetableMark(slotId, status) {
+  const slot = timetableState.slots.find((sl) => sl.id === slotId);
+  if (!slot) return;
+  const todayKey = getAccessDateTime().dateKey;
+  if (!timetableState.marks[todayKey]) timetableState.marks[todayKey] = {};
+  if (!timetableState.remainingDecrements) timetableState.remainingDecrements = {};
+  if (!timetableState.remainingDecrements[todayKey]) timetableState.remainingDecrements[todayKey] = {};
+
+  const prev = timetableState.marks[todayKey][slotId];
+  if (prev === status) return;
+
+  const subIdx = findSubjectIndexByName(slot.subjectName);
+  if (subIdx >= 0) {
+    const s = { ...subjects[subIdx] };
+    const hasNumericRemaining = typeof s.remaining_classes_override === "number" && !Number.isNaN(s.remaining_classes_override);
+    const prevDecremented = Boolean(timetableState.remainingDecrements[todayKey][slotId]);
+    // Undo previous mark first if switching Present <-> Absent
+    if (prev === "present") {
+      s.held = Math.max(0, s.held - 1);
+      s.attended = Math.max(0, s.attended - 1);
+      if (hasNumericRemaining && prevDecremented) s.remaining_classes_override += 1;
+    } else if (prev === "absent") {
+      s.held = Math.max(0, s.held - 1);
+      if (hasNumericRemaining && prevDecremented) s.remaining_classes_override += 1;
+    }
+    // Apply new mark
+    s.held += 1;
+    if (status === "present") s.attended += 1;
+    let didDecrement = false;
+    if (hasNumericRemaining && s.remaining_classes_override > 0) {
+      s.remaining_classes_override -= 1;
+      didDecrement = true;
+    }
+    timetableState.remainingDecrements[todayKey][slotId] = didDecrement;
+    subjects[subIdx] = calculateAttendance(s);
+    localStorage.setItem("subjects", JSON.stringify(subjects));
+  }
+
+  timetableState.marks[todayKey][slotId] = status;
+  saveTimetableAndRender();
+  renderAttendance();
+  renderHomeSnapshot();
+}
+
+function undoTimetableMark(slotId) {
+  const slot = timetableState.slots.find((sl) => sl.id === slotId);
+  if (!slot) return;
+  const todayKey = getAccessDateTime().dateKey;
+  const prev = timetableState.marks[todayKey]?.[slotId];
+  if (!prev) return;
+
+  const prevDecremented = Boolean(timetableState.remainingDecrements?.[todayKey]?.[slotId]);
+  const subIdx = findSubjectIndexByName(slot.subjectName);
+  if (subIdx >= 0) {
+    const s = { ...subjects[subIdx] };
+    const hasNumericRemaining = typeof s.remaining_classes_override === "number" && !Number.isNaN(s.remaining_classes_override);
+    s.held = Math.max(0, s.held - 1);
+    if (prev === "present") s.attended = Math.max(0, s.attended - 1);
+    if (hasNumericRemaining && prevDecremented) s.remaining_classes_override += 1;
+    subjects[subIdx] = calculateAttendance(s);
+    localStorage.setItem("subjects", JSON.stringify(subjects));
+  }
+
+  delete timetableState.marks[todayKey][slotId];
+  if (timetableState.remainingDecrements?.[todayKey]) {
+    delete timetableState.remainingDecrements[todayKey][slotId];
+  }
+  saveTimetableAndRender();
+  renderAttendance();
+  renderHomeSnapshot();
+}
+
+function renderTimetable() {
+  populateTimetableSubjectSelect();
+  const access = getAccessDateTime();
+  const todayKey = access.dateKey;
+  const dow = access.dayOfWeek;
+  const todayMarks = timetableState.marks[todayKey] || {};
+
+  if (todayDateTagEl) todayDateTagEl.textContent = access.formattedDate;
+  if (clearTimetableBtn) clearTimetableBtn.hidden = timetableState.slots.length === 0;
+
+  // Render Today's Classes panel
+  if (todayClassesListEl) {
+    if (!access.isWeekday) {
+      if (todayClassesSubEl) {
+        todayClassesSubEl.textContent = "Weekends are off days — manage your Mon–Fri classes below.";
+      }
+      todayClassesListEl.innerHTML = `<p class="holidays-empty">No regular classes scheduled on ${escapeHtml(access.weekdayName)}. Enjoy your weekend!</p>`;
+    } else {
+      const todaysSlots = timetableState.slots
+        .filter((sl) => sl.day === dow)
+        .sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+      if (todaysSlots.length === 0) {
+        if (todayClassesSubEl) {
+          todayClassesSubEl.textContent = "Add your classes below to mark Present or Absent in one tap.";
+        }
+        todayClassesListEl.innerHTML = `<p class="holidays-empty">No classes added for ${DAY_NAMES[dow]} yet.</p>`;
+      } else {
+        if (todayClassesSubEl) {
+          todayClassesSubEl.textContent = "Tap Present or Absent to update your Attendance percentages automatically.";
+        }
+        todayClassesListEl.innerHTML = todaysSlots
+          .map((sl) => {
+            const mark = todayMarks[sl.id];
+            const subIdx = findSubjectIndexByName(sl.subjectName);
+            const linkedInfo = subIdx >= 0
+              ? `Synced · ${subjects[subIdx].current_pct.toFixed(1)}% (${subjects[subIdx].attended}/${subjects[subIdx].held})`
+              : "Not linked to a saved subject";
+            const metaParts = [sl.room, linkedInfo].filter(Boolean);
+
+            const controlsHtml = mark
+              ? `
+                <span class="today-marked-label ${mark}">${mark === "present" ? "Present" : "Absent"}</span>
+                <button type="button" class="btn-action btn-edit" data-tt-undo="${escapeHtml(sl.id)}">Undo</button>
+              `
+              : `
+                <button type="button" class="btn-action btn-attend" data-tt-mark="present" data-tt-slot="${escapeHtml(sl.id)}">Present</button>
+                <button type="button" class="btn-action btn-miss" data-tt-mark="absent" data-tt-slot="${escapeHtml(sl.id)}">Absent</button>
+              `;
+
+            return `
+              <div class="today-class-row">
+                <div class="today-class-info">
+                  <span class="today-class-time mono">${escapeHtml(formatTime12h(sl.startTime))} – ${escapeHtml(formatTime12h(sl.endTime))}</span>
+                  <h3 class="today-class-title">${escapeHtml(sl.subjectName)}</h3>
+                  <span class="today-class-meta">${escapeHtml(metaParts.join(" · "))}</span>
+                </div>
+                <div class="today-class-actions">${controlsHtml}</div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+    }
+  }
+
+  // Render Weekly Grid (Mon–Fri)
+  if (timetableWeekGridEl) {
+    timetableWeekGridEl.innerHTML = [1, 2, 3, 4, 5]
+      .map((dayNum) => {
+        const daySlots = timetableState.slots
+          .filter((sl) => sl.day === dayNum)
+          .sort((a, b) => a.startTime.localeCompare(b.startTime));
+        const isToday = dow === dayNum;
+
+        const bodyHtml = daySlots.length
+          ? `<div class="tt-slot-list">${daySlots
+              .map(
+                (sl) => `
+                <div class="tt-slot-row">
+                  <div class="tt-slot-info">
+                    <span class="tt-slot-time mono">${escapeHtml(formatTime12h(sl.startTime))} – ${escapeHtml(formatTime12h(sl.endTime))}</span>
+                    <span class="tt-slot-name">${escapeHtml(sl.subjectName)}</span>
+                    ${sl.room ? `<span class="tt-slot-room">${escapeHtml(sl.room)}</span>` : ""}
+                  </div>
+                  <button type="button" class="tt-remove-btn" data-tt-remove="${escapeHtml(sl.id)}" aria-label="Remove ${escapeHtml(sl.subjectName)} slot">Remove</button>
+                </div>`
+              )
+              .join("")}</div>`
+          : `<p class="tt-empty-day">No classes</p>`;
+
+        return `
+          <div class="tt-day-card${isToday ? " is-today" : ""}">
+            <div class="tt-day-head">
+              <h3>${DAY_NAMES[dayNum]}</h3>
+              <span>${isToday ? "Today" : `${daySlots.length} ${daySlots.length === 1 ? "class" : "classes"}`}</span>
+            </div>
+            ${bodyHtml}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  // Render Home Today's Classes strip if weekday classes exist
+  const homeTodaySlots = access.isWeekday
+    ? timetableState.slots
+        .filter((sl) => sl.day === dow)
+        .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    : [];
+
+  if (homeTodaySectionEl && homeTodayListEl) {
+    if (homeTodaySlots.length === 0) {
+      homeTodaySectionEl.hidden = true;
+    } else {
+      homeTodaySectionEl.hidden = false;
+      homeTodayListEl.innerHTML = homeTodaySlots
+        .map((sl) => {
+          const mark = todayMarks[sl.id];
+          const statusText = mark ? (mark === "present" ? "Marked Present" : "Marked Absent") : "Pending";
+          const metaParts = [sl.room, statusText].filter(Boolean);
+          return `
+            <article class="home-today-card">
+              <span class="home-today-time mono">${escapeHtml(formatTime12h(sl.startTime))} – ${escapeHtml(formatTime12h(sl.endTime))}</span>
+              <h3 class="home-today-name">${escapeHtml(sl.subjectName)}</h3>
+              <span class="home-today-meta">${escapeHtml(metaParts.join(" · "))}</span>
+            </article>
+          `;
+        })
+        .join("");
+    }
+  }
+}
+
+if (timetableForm) {
+  timetableForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    showInlineError(ttErrorEl, "");
+
+    const day = parseInt(ttDaySelect.value, 10);
+    const chosen = ttSubjectSelect.value;
+    const subjectName = chosen === "__custom__" ? ttCustomSubjectInput.value.trim() : chosen;
+    const startTime = ttStartTimeInput.value;
+    const endTime = ttEndTimeInput.value;
+    const room = ttRoomInput.value.trim();
+
+    if (!subjectName) {
+      showInlineError(ttErrorEl, "Enter a class or subject name.");
+      return;
+    }
+    if (!startTime || !endTime || endTime <= startTime) {
+      showInlineError(ttErrorEl, "End time must be after start time.");
+      return;
+    }
+
+    timetableState.slots.push({
+      id: `tt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      day,
+      subjectName,
+      startTime,
+      endTime,
+      room,
+    });
+    if (ttCustomSubjectInput) ttCustomSubjectInput.value = "";
+    if (ttRoomInput) ttRoomInput.value = "";
+    saveTimetableAndRender();
+  });
+}
+
+if (todayClassesListEl) {
+  todayClassesListEl.addEventListener("click", (e) => {
+    const markBtn = e.target.closest("button[data-tt-mark]");
+    if (markBtn) {
+      applyTimetableMark(markBtn.dataset.ttSlot, markBtn.dataset.ttMark);
+      return;
+    }
+    const undoBtn = e.target.closest("button[data-tt-undo]");
+    if (undoBtn) {
+      undoTimetableMark(undoBtn.dataset.ttUndo);
+    }
+  });
+}
+
+if (timetableWeekGridEl) {
+  timetableWeekGridEl.addEventListener("click", (e) => {
+    const removeBtn = e.target.closest("button[data-tt-remove]");
+    if (!removeBtn) return;
+    const id = removeBtn.dataset.ttRemove;
+    timetableState.slots = timetableState.slots.filter((sl) => sl.id !== id);
+    saveTimetableAndRender();
+  });
+}
+
+if (clearTimetableBtn) {
+  clearTimetableBtn.addEventListener("click", () => {
+    timetableState = { slots: [], marks: {} };
+    saveTimetableAndRender();
   });
 }
 
@@ -2453,7 +3134,9 @@ if (calendarState.active) {
   syncSubjectsWithCalendar();
   localStorage.setItem("subjects", JSON.stringify(subjects));
 }
+populateNewOutletCategories();
 renderAttendance();
+renderTimetable();
 renderCgpa();
 renderPlanner();
 renderOutlets();

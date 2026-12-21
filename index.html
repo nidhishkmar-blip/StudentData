@@ -38,15 +38,11 @@
             <p class="hero-kicker">Academic Workspace · Semester Companion</p>
             <h1 id="home-title" class="hero-title">
               <span class="brand-display">UniTrack</span>
-              <span class="hero-question">Hey, what do you want to check today?</span>
+              <span class="hero-question">What do you want to check today?</span>
             </h1>
             <p class="hero-subtitle">
-              Keep your semester numbers in one place without spreadsheets or guesswork. Monitor Mon–Fri class margins, compute your SGPA and CGPA, and map out what it takes to hit your target.
+              Track attendance, daily classes, CGPA, semester targets, and campus outlets in one place.
             </p>
-            <div class="hero-actions">
-              <button type="button" class="btn-primary" data-go="attendance">Open Attendance Tracker</button>
-              <button type="button" class="btn-secondary" data-go="cgpa">Calculate CGPA</button>
-            </div>
           </div>
 
           <aside class="hero-summary" aria-label="Live semester snapshot">
@@ -74,7 +70,7 @@
           </aside>
         </div>
 
-        <section class="tools-section" aria-labelledby="tools-heading">
+        <section id="toolsSection" class="tools-section" aria-labelledby="tools-heading">
           <div class="section-head">
             <h2 id="tools-heading">Choose your tool</h2>
             <p>Everything runs instantly offline with automatic browser storage.</p>
@@ -90,7 +86,7 @@
                 <span aria-hidden="true">·</span>
                 <span>One-tap +1 updates</span>
               </div>
-              <button type="button" class="tool-link" data-go="attendance">
+              <button type="button" class="tool-link" data-go="attendance" data-go-tab="subjects">
                 Launch Attendance
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -100,6 +96,23 @@
 
             <article class="tool-card">
               <div class="tool-index mono">02</div>
+              <h3>Timetable &amp; Today</h3>
+              <p>Build your weekly Mon–Fri class schedule and mark today's sessions Present or Absent in one tap with live attendance sync.</p>
+              <div class="tool-meta">
+                <span>Weekly schedule</span>
+                <span aria-hidden="true">·</span>
+                <span>Auto-syncs subjects</span>
+              </div>
+              <button type="button" class="tool-link" data-go="attendance" data-go-tab="timetable">
+                Open Timetable
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </article>
+
+            <article class="tool-card">
+              <div class="tool-index mono">03</div>
               <h3>CGPA &amp; SGPA Calculator</h3>
               <p>Enter your semester subjects with credits and grades to compute SGPA, then average with older semesters for CGPA.</p>
               <div class="tool-meta">
@@ -116,9 +129,9 @@
             </article>
 
             <article class="tool-card">
-              <div class="tool-index mono">03</div>
+              <div class="tool-index mono">04</div>
               <h3>Target CGPA Planner</h3>
-              <p>Enter how many semesters are left, your current CGPA, and your desired final CGPA to find the required average across remaining semesters and your max achievable CGPA.</p>
+              <p>Enter semesters left, current CGPA, and desired final CGPA to find the required average and maximum achievable CGPA.</p>
               <div class="tool-meta">
                 <span>Remaining semesters</span>
                 <span aria-hidden="true">·</span>
@@ -133,13 +146,13 @@
             </article>
 
             <article class="tool-card">
-              <div class="tool-index mono">04</div>
+              <div class="tool-index mono">05</div>
               <h3>Campus Outlets</h3>
-              <p>Quick visual directory of MUJ Store eateries, cafes, dessert spots, and essentials with one-tap call and copy buttons.</p>
+              <p>Visual directory of MUJ Store eateries, cafes, desserts, and essentials with favorites, custom outlets, and one-tap calling.</p>
               <div class="tool-meta">
                 <span>29 campus outlets</span>
                 <span aria-hidden="true">·</span>
-                <span>Organized by category</span>
+                <span>Pin &amp; add custom</span>
               </div>
               <button type="button" class="tool-link" data-go="outlets">
                 Browse Outlets
@@ -149,6 +162,14 @@
               </button>
             </article>
           </div>
+        </section>
+
+        <section id="homeTodaySection" class="home-today-section" aria-labelledby="home-today-heading" hidden>
+          <div class="section-head">
+            <h2 id="home-today-heading">Today's Classes</h2>
+            <button type="button" class="btn-ghost" data-go="attendance" id="homeOpenTimetableBtn">Open Timetable</button>
+          </div>
+          <div id="homeTodayList" class="home-today-grid"></div>
         </section>
       </section>
 
@@ -175,6 +196,13 @@
             </div>
           </div>
         </div>
+
+        <div class="subtab-bar" role="tablist" aria-label="Attendance workspace tabs">
+          <button type="button" class="subtab-btn active" role="tab" aria-selected="true" data-att-tab="subjects">Subjects &amp; Calendar</button>
+          <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-att-tab="timetable">Timetable &amp; Today</button>
+        </div>
+
+        <div id="attPanelSubjects">
 
         <!-- ACADEMIC CALENDAR ANALYZER -->
         <section class="panel calendar-panel" aria-labelledby="calendar-heading">
@@ -323,6 +351,71 @@
               <button type="button" id="loadSampleBtn" class="btn-ghost">Load Sample Subjects</button>
             </div>
             <section id="subjectsList" class="subjects-list"></section>
+          </div>
+        </div>
+        </div>
+
+        <!-- TIMETABLE & TODAY SUB-PANEL -->
+        <div id="attPanelTimetable" hidden>
+          <section class="panel today-panel" aria-labelledby="today-classes-heading">
+            <div class="today-head">
+              <div>
+                <h2 id="today-classes-heading">Today's Classes</h2>
+                <p id="todayClassesSub" class="calendar-sub">Mark Present or Absent in one tap to keep your Attendance synced.</p>
+              </div>
+              <span id="todayDateTag" class="today-date-tag mono">—</span>
+            </div>
+            <div id="todayClassesList" class="today-classes-list"></div>
+          </section>
+
+          <div class="workspace-split timetable-split">
+            <form id="timetableForm" class="panel form-panel">
+              <h2>Add Class Slot</h2>
+              <div class="form-grid">
+                <label>
+                  Day
+                  <select id="ttDay" required>
+                    <option value="1">Monday</option>
+                    <option value="2">Tuesday</option>
+                    <option value="3">Wednesday</option>
+                    <option value="4">Thursday</option>
+                    <option value="5">Friday</option>
+                  </select>
+                </label>
+                <label>
+                  Subject
+                  <select id="ttSubjectSelect" required></select>
+                </label>
+                <label id="ttCustomSubjectWrap" hidden>
+                  Custom Class Name
+                  <input type="text" id="ttCustomSubject" placeholder="e.g. DSA Lab" />
+                </label>
+                <div class="form-grid two-col">
+                  <label>
+                    Start Time
+                    <input type="time" id="ttStartTime" value="09:00" required />
+                  </label>
+                  <label>
+                    End Time
+                    <input type="time" id="ttEndTime" value="10:00" required />
+                  </label>
+                </div>
+                <label>
+                  Room / Block (Optional)
+                  <input type="text" id="ttRoom" placeholder="e.g. AB1-204" />
+                </label>
+              </div>
+              <p id="ttError" class="form-error" hidden></p>
+              <button type="submit" class="btn-primary btn-full">Add to Timetable</button>
+            </form>
+
+            <section class="timetable-week-wrap" aria-labelledby="weekly-schedule-heading">
+              <div class="list-toolbar">
+                <h2 id="weekly-schedule-heading">Weekly Schedule (Mon–Fri)</h2>
+                <button type="button" id="clearTimetableBtn" class="btn-ghost" hidden>Clear Timetable</button>
+              </div>
+              <div id="timetableWeekGrid" class="timetable-week-grid"></div>
+            </section>
           </div>
         </div>
       </section>
@@ -512,19 +605,61 @@
         </div>
 
         <div class="outlets-controls">
-          <div class="outlets-search-wrap">
-            <svg class="search-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/>
-              <path d="M10.5 10.5L13.5 13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-            <input
-              type="search"
-              id="outletSearchInput"
-              class="outlet-search-input"
-              placeholder="Search outlet name, item, or phone number..."
-              aria-label="Search campus outlets"
-            />
+          <div class="outlets-top-row">
+            <div class="outlets-search-wrap">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M10.5 10.5L13.5 13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+              <input
+                type="search"
+                id="outletSearchInput"
+                class="outlet-search-input"
+                placeholder="Search outlet, specialty, location, or phone..."
+                aria-label="Search campus outlets"
+              />
+            </div>
+            <button type="button" id="toggleAddOutletBtn" class="btn-secondary btn-compact">+ Add Outlet</button>
           </div>
+
+          <form id="addOutletForm" class="panel add-outlet-panel" hidden>
+            <div class="add-outlet-head">
+              <h2>Add Campus Outlet</h2>
+              <p class="calendar-sub">Saved locally in your browser. Appears right inside the chosen category.</p>
+            </div>
+            <div class="add-outlet-grid">
+              <label>
+                Outlet Name
+                <input type="text" id="newOutletName" placeholder="e.g. Juice Corner" required />
+              </label>
+              <label>
+                Category
+                <select id="newOutletCategory" required></select>
+              </label>
+              <label>
+                Phone Number(s)
+                <input type="text" id="newOutletPhones" placeholder="Comma separated, e.g. 9876543210" required />
+              </label>
+              <label>
+                Specialty / Short Note
+                <input type="text" id="newOutletTag" placeholder="e.g. Fresh juices & shakes" />
+              </label>
+              <label>
+                Opening Hours (Optional)
+                <input type="text" id="newOutletHours" placeholder="e.g. 9 AM – 10 PM" />
+              </label>
+              <label>
+                Location / Block (Optional)
+                <input type="text" id="newOutletLocation" placeholder="e.g. Old Mess / B1 Gate" />
+              </label>
+            </div>
+            <p id="addOutletError" class="form-error" hidden></p>
+            <div class="add-outlet-actions">
+              <button type="button" id="cancelAddOutletBtn" class="btn-ghost">Cancel</button>
+              <button type="submit" class="btn-primary btn-compact">Save Outlet</button>
+            </div>
+          </form>
+
           <div id="outletFilterBar" class="outlet-filter-bar" role="tablist" aria-label="Filter outlets by category"></div>
         </div>
 

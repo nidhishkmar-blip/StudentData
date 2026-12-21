@@ -1,5 +1,8 @@
 {
   "name": "Student Attendance Tracker",
   "description": "Credit-based (Mon–Fri) student attendance calculator and semester projection tracker.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
