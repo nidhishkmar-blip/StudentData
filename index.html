@@ -25,8 +25,8 @@
         <a href="#outlets" class="nav-link" data-nav="outlets">Outlets</a>
       </nav>
 
-      <div class="topbar-cta">
-        <button type="button" class="btn-primary btn-compact" data-go="attendance">Check Attendance</button>
+      <div class="topbar-cta" id="topbarAuthSlot">
+        <button type="button" class="btn-primary btn-compact auth-signin-btn" id="authSignInBtn">Sign In</button>
       </div>
     </header>
 
@@ -48,7 +48,7 @@
           <aside class="hero-summary" aria-label="Live semester snapshot">
             <div class="snapshot-header">
               <h2>Your Snapshot</h2>
-              <span class="snapshot-meta">Saved locally in this browser</span>
+              <span class="snapshot-meta" id="homeSnapshotMeta">Saved locally in this browser</span>
             </div>
             <div class="snapshot-grid">
               <div class="snapshot-item">
@@ -669,10 +669,11 @@
 
     <footer class="site-footer">
       <span>UniTrack · Student Academic Companion</span>
-      <span>Data stored locally in your browser</span>
+      <span id="footerStorageNote">Data stored locally in your browser</span>
     </footer>
   </div>
 
   <script src="app.js"></script>
+  <script type="module" src="firebase-auth.js"></script>
 </body>
 </html>

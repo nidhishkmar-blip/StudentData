@@ -132,6 +132,75 @@ function safeLoad(key, fallback) {
   }
 }
 
+function notifyCloudSync() {
+  window.dispatchEvent(new Event("unitrack:data-changed"));
+}
+
+window.unitrackGetLocalWorkspace = () => ({
+  subjects,
+  calendar: calendarState,
+  cgpa: cgpaState,
+  planner: plannerState,
+  timetable: timetableState,
+  outletPrefs,
+});
+
+window.unitrackApplyCloudWorkspace = (data) => {
+  if (!data || typeof data !== "object") return;
+  if (Array.isArray(data.subjects)) {
+    subjects = data.subjects;
+    localStorage.setItem("subjects", JSON.stringify(subjects));
+  }
+  if (data.calendar && typeof data.calendar === "object") {
+    calendarState = data.calendar;
+    if (!Array.isArray(calendarState.breaks)) {
+      calendarState.breaks = calendarState.isDefault ? MUJ_COMMON_BREAKS.map((b) => ({ ...b })) : [];
+    }
+    localStorage.setItem("unitrack_calendar_v2", JSON.stringify(calendarState));
+  }
+  if (data.cgpa && typeof data.cgpa === "object") {
+    cgpaState = {
+      courses: Array.isArray(data.cgpa.courses) ? data.cgpa.courses : [],
+      sgpaCalculated: Boolean(data.cgpa.sgpaCalculated),
+      wantCgpa: data.cgpa.wantCgpa ?? null,
+      olderSems: Array.isArray(data.cgpa.olderSems) && data.cgpa.olderSems.length ? data.cgpa.olderSems : [""],
+      cgpaCalculated: Boolean(data.cgpa.cgpaCalculated),
+      finalCgpa: data.cgpa.finalCgpa ?? null,
+    };
+    localStorage.setItem("unitrack_cgpa_v2", JSON.stringify(cgpaState));
+  }
+  if (data.planner && typeof data.planner === "object") {
+    plannerState = data.planner;
+    localStorage.setItem("unitrack_planner_v2", JSON.stringify(plannerState));
+  }
+  if (data.timetable && typeof data.timetable === "object") {
+    timetableState = {
+      slots: Array.isArray(data.timetable.slots) ? data.timetable.slots : [],
+      marks: data.timetable.marks && typeof data.timetable.marks === "object" ? data.timetable.marks : {},
+      ...(data.timetable.remainingDecrements && typeof data.timetable.remainingDecrements === "object"
+        ? { remainingDecrements: data.timetable.remainingDecrements }
+        : {}),
+    };
+    localStorage.setItem("unitrack_timetable_v1", JSON.stringify(timetableState));
+  }
+  if (data.outletPrefs && typeof data.outletPrefs === "object") {
+    outletPrefs = {
+      favorites: Array.isArray(data.outletPrefs.favorites) ? data.outletPrefs.favorites : [],
+      details: data.outletPrefs.details && typeof data.outletPrefs.details === "object" ? data.outletPrefs.details : {},
+      customOutlets: Array.isArray(data.outletPrefs.customOutlets) ? data.outletPrefs.customOutlets : [],
+    };
+    localStorage.setItem("unitrack_outlet_prefs_v1", JSON.stringify(outletPrefs));
+  }
+
+  renderCalendar();
+  renderAttendance();
+  renderTimetable();
+  renderCgpa();
+  renderPlanner();
+  renderOutlets();
+  renderHomeSnapshot();
+};
+
 function round2(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
@@ -1086,6 +1155,7 @@ function syncSubjectsWithCalendar() {
 
 function saveCalendarAndRender(statusText = "") {
   localStorage.setItem("unitrack_calendar_v2", JSON.stringify(calendarState));
+  notifyCloudSync();
   if (statusText) {
     calendarStatusEl.textContent = statusText;
     calendarStatusEl.hidden = false;
@@ -1438,6 +1508,7 @@ function removeSubject(index) {
 
 function saveSubjectsAndRender() {
   localStorage.setItem("subjects", JSON.stringify(subjects));
+  notifyCloudSync();
   renderAttendance();
   renderTimetable();
   renderHomeSnapshot();
@@ -1849,6 +1920,7 @@ calcCgpaBtn.addEventListener("click", () => {
 
 function saveCgpaAndRender() {
   localStorage.setItem("unitrack_cgpa_v2", JSON.stringify(cgpaState));
+  notifyCloudSync();
   renderCgpa();
   renderHomeSnapshot();
 }
@@ -2043,6 +2115,7 @@ plannerForm.addEventListener("submit", (e) => {
       targetCgpa: planTargetCgpaInput.value,
     });
     localStorage.setItem("unitrack_planner_v2", JSON.stringify(plannerState));
+    notifyCloudSync();
     renderPlanner();
     renderHomeSnapshot();
   } catch (err) {
@@ -2268,6 +2341,7 @@ let editingOutletKey = null;
 
 function saveOutletPrefs() {
   localStorage.setItem("unitrack_outlet_prefs_v1", JSON.stringify(outletPrefs));
+  notifyCloudSync();
 }
 
 function getCategoryDefaultIcon(catId) {
@@ -2807,6 +2881,7 @@ if (homeOpenTimetableBtn) {
 
 function saveTimetableAndRender() {
   localStorage.setItem("unitrack_timetable_v1", JSON.stringify(timetableState));
+  notifyCloudSync();
   renderTimetable();
 }
 
